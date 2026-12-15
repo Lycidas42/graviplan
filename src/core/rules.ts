@@ -36,8 +36,43 @@ export const momAfter = (m: number, g: number, d: number, type: ElType | string)
   return m - (CE[type as ElType] || 0);
 };
 
-export const PRESET: Record<PartKey, number> = { start: 1, start3: 0, kurve: 21, weiche: 2, kreuzung: 3, kanone: 1, trichter: 1, faenger: 1, ziel: 1, ebene: 2, kurz: 6, mittel: 6, lang: 6, gross: 40, klein: 12 };
-export const LABEL: Record<PartKey, string> = { start: 'Start', start3: 'Start 3-fach', kurve: 'Kurve', weiche: 'Weiche', kreuzung: 'Kreuzung', kanone: 'Magnetkanone', trichter: 'Trichter', faenger: 'Fänger', ziel: 'Ziel', ebene: 'Ebene (transparent)', kurz: 'Schiene kurz', mittel: 'Schiene mittel', lang: 'Schiene lang', gross: 'Höhenstein groß', klein: 'Höhenstein klein' };
+/**
+ * Turm: Höhenteil mit fester Höhe (hE). Annahme laut Nico: 7 Ebenen = 14 hE.
+ * Ein Feld (oder eine Säule) trägt höchstens einen Turm; darüber liegen bei Bedarf Höhensteine.
+ */
+export const TURM_H = 14;
+
+/**
+ * Turm mit Durchgang: ebenfalls TURM_H hoch, mit Loch auf zwei gegenüberliegenden Seiten von
+ * Ebene 2 bis 6 über seinem Fuß. Annahme: Eine Schiene darf hindurch, wenn sie dort mindestens
+ * DURCH_LO hoch liegt und darüber noch CLEAR Platz bis DURCH_HI bleibt (also 4–9 hE). Eine Schiene je Turm.
+ */
+export const DURCH_LO = 4;
+export const DURCH_HI = 12;
+/** Liegt eine Schiene in Höhe hh (über dem Fuß des Stapels) im Loch eines Durchgangsturms? */
+export const inHole = (hhRel: number) => hhRel >= DURCH_LO && hhRel + 3 <= DURCH_HI;
+
+export interface Stack {
+  turm: number;
+  gross: number;
+  klein: number;
+  /** Turm mit Durchgang (0 oder 1). */
+  durch?: number;
+}
+/** Stapel auf einem Turm mit Durchgang. */
+export const durchStack = (s: number): Stack => {
+  const r = s - TURM_H;
+  return { turm: 0, durch: 1, gross: Math.floor(r / 2), klein: r % 2 };
+};
+/** Teile für einen Stapel von s hE; mit Turm, wenn einer frei ist und der Stapel hoch genug. */
+export const stack = (s: number, turmFrei: boolean): Stack => {
+  const t = turmFrei && s >= TURM_H ? 1 : 0,
+    r = s - t * TURM_H;
+  return { turm: t, gross: Math.floor(r / 2), klein: r % 2 };
+};
+
+export const PRESET: Record<PartKey, number> = { start: 1, start3: 0, kurve: 21, weiche: 2, kreuzung: 3, kanone: 1, trichter: 1, faenger: 1, ziel: 1, ebene: 2, kurz: 6, mittel: 6, lang: 6, gross: 40, klein: 12, turm: 0, durch: 0 };
+export const LABEL: Record<PartKey, string> = { start: 'Start', start3: 'Start 3-fach', kurve: 'Kurve', weiche: 'Weiche', kreuzung: 'Kreuzung', kanone: 'Magnetkanone', trichter: 'Trichter', faenger: 'Fänger', ziel: 'Ziel', ebene: 'Ebene (transparent)', kurz: 'Schiene kurz', mittel: 'Schiene mittel', lang: 'Schiene lang', gross: 'Höhenstein groß', klein: 'Höhenstein klein', turm: 'Turm (' + TURM_H / 2 + ' Ebenen)', durch: 'Turm mit Durchgang (' + TURM_H / 2 + ' Ebenen)' };
 export const LET: Record<ElType, string> = { start: 'S', start3: '3', kurve: 'K', weiche: 'W', kreuzung: 'X', kanone: 'M', trichter: 'T', ziel: 'Z' };
 export const TYPES: ElType[] = ['start', 'start3', 'kurve', 'weiche', 'kreuzung', 'kanone', 'trichter', 'ziel'];
 

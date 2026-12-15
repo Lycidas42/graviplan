@@ -64,7 +64,7 @@ header p{margin:6px 0 0;color:var(--mute);max-width:60ch}
 #top2 .hx{cursor:default}
 .rotc{display:flex;gap:8px;align-items:center;justify-content:flex-end}.rotc span{font-size:13px;color:var(--mute);margin-right:auto}.rotc button{min-width:44px;padding:0;font-size:20px}
 .leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:13px}.leg i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px;border-radius:2px}
-.bvc{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
+.bvc{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
 #stepsel{flex:1;max-width:340px;font-weight:700}
 #cap{font-size:17px;margin:10px 0 0;max-width:70ch}
 #cap b{font-stretch:112%}
@@ -116,3 +116,27 @@ footer{margin-top:32px;border-top:1px solid var(--line)}
 .bv.max #cap{max-width:none}
 body.bvmax{overflow:hidden}
 .rotc .maxbtn{font-size:18px}
+
+/* Aufklappbare Bereiche sehen aus wie Knöpfe, mit Pfeil für auf/zu */
+details>summary{display:inline-flex;align-items:center;gap:10px;min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:700;list-style:none;user-select:none}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"";flex:none;border-left:7px solid currentColor;border-top:5px solid transparent;border-bottom:5px solid transparent;transition:transform .15s}
+details[open]>summary::before{transform:rotate(90deg)}
+details[open]>summary{margin-bottom:10px}
+/* Rückmeldung beim Zeigen und Drücken für alle Knöpfe */
+button:hover:not(:disabled),details>summary:hover{background:var(--panel)}
+button.pri:hover:not(:disabled){background:var(--red);filter:brightness(1.12)}
+button:active:not(:disabled),details>summary:active{transform:translateY(1px)}
+details>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+/* Bauanleitung: frühere Schritte nur als gestrichelter Umriss, Teile des aktuellen Schritts abhakbar */
+.prev polygon,.prev path,.prev line,.prev ellipse,.prev circle,.prev polyline{fill:none!important;stroke:var(--mute)!important;stroke-width:1px!important;stroke-dasharray:3 3;stroke-opacity:.7}
+.prev text{fill:var(--mute)!important;opacity:.45}
+.prev .rl{display:none}
+.part{cursor:pointer}
+.done polygon,.done path,.done ellipse{stroke:var(--ok)!important;stroke-width:3px!important}
+.done line{stroke:var(--ok)!important}
+.parts{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.parts button{min-height:34px;padding:4px 10px;font-size:14px;font-weight:600}
+.parts button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--bg)}
+.parts button[aria-pressed=true]::before{content:"✓ "}
+.parts .all{font-weight:800}

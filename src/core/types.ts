@@ -2,7 +2,7 @@
 export type ElType = 'start' | 'start3' | 'kurve' | 'weiche' | 'kreuzung' | 'kanone' | 'trichter' | 'ziel';
 
 /** Teile im Bestand (Elemente, Schienen, Höhensteine, Ebenen). */
-export type PartKey = ElType | 'faenger' | 'ebene' | 'kurz' | 'mittel' | 'lang' | 'gross' | 'klein';
+export type PartKey = ElType | 'faenger' | 'ebene' | 'kurz' | 'mittel' | 'lang' | 'gross' | 'klein' | 'turm' | 'durch';
 
 /** Stückzahl je Teil. Unbekannte Schlüssel (z. B. das veraltete `basis`) werden ignoriert. */
 export type Inventory = Partial<Record<PartKey, number>> & Record<string, number | undefined>;
@@ -24,6 +24,10 @@ export interface Cell {
   /** Absolute Höhe in halben Ebenen. */
   h: number;
   el: El;
+  /**
+   * Steht auf einem Turm mit Durchgang; Achse 0–2 (Seiten a und a+3), durch die eine Schiene führt.
+   */
+  tun?: number;
 }
 
 export interface Rail {

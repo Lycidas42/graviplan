@@ -5,11 +5,11 @@ import cases from './fixtures/cases.json';
 describe('Bestand aus Text', () => {
   it('Bestand „Custom“ entspricht dem Testfall der Übergabe', () => {
     const nico = cases.CASES.find((c) => c.id === 'nico')!;
-    expect(CUSTOM_INV).toEqual(nico.inv);
+    expect(CUSTOM_INV).toEqual({ ...nico.inv, turm: 16, durch: 8 });
   });
   it('liest den reinen Bestand aus der Übergabe, ignoriert basis', () => {
     const { inv, settings } = parseInventoryText('{"start":0,"start3":1,"kurve":65,"weiche":1,"kreuzung":11,"kanone":3,"trichter":1,"faenger":1,"ziel":1,"ebene":2,"kurz":41,"mittel":30,"lang":14,"gross":95,"klein":32,"basis":4}');
-    expect(inv).toEqual(CUSTOM_INV);
+    expect(inv).toEqual({ ...CUSTOM_INV, turm: 0, durch: 0 });
     expect(settings).toEqual({});
   });
   it('liest den Export „Bestand als Text kopieren“ mit Einstellungen', () => {

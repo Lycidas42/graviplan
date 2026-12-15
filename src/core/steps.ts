@@ -1,8 +1,8 @@
 /** Schritte der Bauanleitung (aus buildSteps des Prototyps). Bildunterschriften enthalten <b>. */
 import { DN, fmt, lab, labc, m6 } from './board';
-import { ebOf, ePillars, isT, pillars } from './model';
+import { ebOf, ePillars, isT, pillarStack, pillars, stackLabel, stoneAlloc } from './model';
 import { GN, LABEL, ports } from './rules';
-import type { Cell, Layout } from './types';
+import type { Cell, Inventory, Layout } from './types';
 
 export interface BuildStep {
   lab: string;
@@ -17,6 +17,48 @@ export interface BuildStep {
   newK?: string;
   newE?: number;
   newR?: Set<number>;
+  /** Letzter Schritt „Fertig“: zeigt die ganze Bahn, nichts ist neu. */
+  final?: boolean;
+}
+
+/** Ein Teil, das in einem Schritt gesetzt wird, mit Kennung für den Haken „schon gesetzt“. */
+export interface StepPart {
+  id: string;
+  label: string;
+}
+
+/**
+ * Teile, die in diesem Schritt neu dazukommen. Kennungen: s:<Feld> Stapel (Türme stellen),
+ * e:<Index> Ebene, c:<Feld> Element samt Stapel auf der Ebene, r:<Index> Schiene.
+ */
+export function stepParts(L: Layout, st: BuildStep, inv: Inventory = {}): StepPart[] {
+  if (st.final) return [];
+  const A = stoneAlloc(L, inv),
+    P: StepPart[] = [];
+  if (st.towers) {
+    pillars(L).forEach((p) => P.push({ id: 's:' + p.k, label: 'Säule ' + lab(p.q, p.r) + ' (' + stackLabel(pillarStack(A, L, p)) + ')' }));
+    for (const c of L.cells.values()) {
+      if (isT(c) || ebOf(L, c.q, c.r)) continue;
+      const sk = A.cells.get(c.k);
+      if (sk && (sk.turm || sk.gross || sk.klein || sk.durch)) P.push({ id: 's:' + c.k, label: lab(c.q, c.r) + ' (' + stackLabel(sk) + ')' });
+    }
+    return P;
+  }
+  if (st.newE != null) {
+    const e = (L.ebenen || [])[st.newE];
+    if (e) P.push({ id: 'e:' + st.newE, label: 'Ebene um ' + lab(e.q, e.r) });
+  }
+  if (st.newK) {
+    const c = L.cells.get(st.newK);
+    if (c) P.push({ id: 'c:' + c.k, label: LABEL[c.el.type] + ' auf ' + labc(c) });
+  }
+  st.newR?.forEach((i) => {
+    const R = L.rails[i],
+      a = R && L.cells.get(R.a),
+      b = R && L.cells.get(R.b);
+    if (a && b) P.push({ id: 'r:' + i, label: 'Schiene ' + GN[R.g] + ' ' + labc(a) + ' → ' + labc(b) });
+  });
+  return P;
 }
 
 /** Reihenfolge: wie die Kugeln die Felder zuerst erreichen, dann der Rest. */
@@ -38,23 +80,30 @@ export function orient(c: Cell) {
   return ', Öffnungen ' + ports(c.el).map((p) => DN[p]).join(' und ');
 }
 
-export function buildSteps(L: Layout, simOrder: string[]): BuildStep[] {
+/** inv: Bestand, damit vorhandene Türme in der Anleitung auftauchen. */
+export function buildSteps(L: Layout, simOrder: string[], inv: Inventory = {}): BuildStep[] {
   const STEPS: BuildStep[] = [];
   if (!L.cells.size) return STEPS;
   const EB = L.ebenen || [],
     ground = [...L.cells.values()].filter((c) => !ebOf(L, c.q, c.r) && !isT(c)),
     PL = pillars(L);
+  const A = stoneAlloc(L, inv);
   let gg = 0,
-    gk = 0;
+    gk = 0,
+    gt = 0;
   ground.forEach((c) => {
-    gg += Math.floor(c.h / 2);
-    gk += c.h % 2;
+    const st = A.cells.get(c.k)!;
+    gg += st.gross;
+    gk += st.klein;
+    gt += st.turm;
   });
   PL.forEach((p) => {
-    gg += Math.floor(p.h / 2);
-    gk += p.h % 2;
+    const st = pillarStack(A, L, p);
+    gg += st.gross;
+    gk += st.klein;
+    gt += st.turm;
   });
-  STEPS.push({ lab: 'Türme stellen', cap: '<b>Türme stellen.</b> ' + gg + ' große und ' + gk + ' kleine Höhensteine auf die Felder verteilen, je Feld wie beschriftet (G = groß, K = klein)' + (PL.size ? ', dazu die Säulen für ' + (EB.length > 1 ? 'die Ebenen' : 'die Ebene') : '') + '.', built: new Set(), shown: new Set(), eb: new Set(), towers: true });
+  STEPS.push({ lab: 'Türme stellen', cap: '<b>Türme stellen.</b> ' + (gt ? gt + (gt > 1 ? ' Türme, ' : ' Turm, ') : '') + gg + ' große und ' + gk + ' kleine Höhensteine auf die Felder verteilen, je Feld wie beschriftet (' + (gt ? 'T = Turm, ' : '') + 'G = groß, K = klein)' + (PL.size ? ', dazu die Säulen für ' + (EB.length > 1 ? 'die Ebenen' : 'die Ebene') : '') + '.', built: new Set(), shown: new Set(), eb: new Set(), towers: true });
   const built = new Set<string>(),
     shown = new Set<number>(),
     eb = new Set<number>();
@@ -74,7 +123,8 @@ export function buildSteps(L: Layout, simOrder: string[]): BuildStep[] {
     });
     const e = ebOf(L, c.q, c.r),
       s = e ? c.h - e.h : 0,
-      st = s > 0 ? [Math.floor(s / 2) ? Math.floor(s / 2) + ' großen' : '', s % 2 ? '1 kleinen' : ''].filter(Boolean).join(' und ') + ' Höhenstein' + (s > 2 ? 'en' : '') : '';
+      sk = A.cells.get(k),
+      st = s > 0 && sk ? [sk.turm ? '1 Turm' : '', sk.gross ? sk.gross + ' großen' : '', sk.klein ? '1 kleinen' : ''].filter(Boolean).join(' und ') + (sk.gross || sk.klein ? ' Höhenstein' + (sk.gross + sk.klein > 1 ? 'en' : '') : '') : '';
     let cap = '<b>' + LABEL[c.el.type] + ' auf ' + labc(c) + '</b> setzen (' + fmt(c.h) + ' Ebenen' + orient(c) + ')' + (e && !isT(c) ? (s > 0 ? ', auf der Ebene mit ' + st + ' darunter' : ', direkt auf die Ebene') : '') + '.';
     if (isT(c)) cap = '<b>Trichter auf ' + labc(c) + '</b> direkt in die Ebene setzen; darunter den Fänger auf die Platte stellen, Ausgang nach ' + DN[c.el.rot] + '.';
     nr.forEach((ri) => {
@@ -85,6 +135,6 @@ export function buildSteps(L: Layout, simOrder: string[]): BuildStep[] {
     });
     STEPS.push({ lab: LABEL[c.el.type] + ' auf ' + labc(c), cap, built: new Set(built), shown: new Set(shown), eb: new Set(eb), newK: k, newR: new Set(nr) });
   });
-  STEPS.push({ lab: 'Fertig', cap: '<b>Fertig.</b> ' + L.cells.size + ' Elemente, ' + L.rails.length + ' Schienen' + (EB.length ? ' und ' + EB.length + ' Ebene' + (EB.length > 1 ? 'n' : '') : '') + ' verbaut. Oben „Kugeln starten“ zeigt, wie die Bahn läuft.', built: new Set(L.cells.keys()), shown: new Set(L.rails.map((_, i) => i)), eb: new Set(EB.map((_, i) => i)), newR: new Set() });
+  STEPS.push({ lab: 'Fertig', cap: '<b>Fertig.</b> ' + L.cells.size + ' Elemente, ' + L.rails.length + ' Schienen' + (EB.length ? ' und ' + EB.length + ' Ebene' + (EB.length > 1 ? 'n' : '') : '') + ' verbaut. Oben „Kugeln starten“ zeigt, wie die Bahn läuft.', built: new Set(L.cells.keys()), shown: new Set(L.rails.map((_, i) => i)), eb: new Set(EB.map((_, i) => i)), newR: new Set(), final: true });
   return STEPS;
 }

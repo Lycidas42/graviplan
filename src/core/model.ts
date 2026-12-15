@@ -1,7 +1,7 @@
 /** Hilfen rund um Bahn, Ebenen und Teileverbrauch. */
 import { DIRS, hexD, key, m6 } from './board';
-import { GN, ports } from './rules';
-import type { Cell, Ebene, Layout, Rail } from './types';
+import { GN, TURM_H, durchStack, ports, stack, type Stack } from './rules';
+import type { Cell, Ebene, Inventory, Layout, Rail } from './types';
 
 type WithEbenen = { ebenen?: Ebene[] };
 type WithCells = { cells: Map<string, Cell> };
@@ -65,26 +65,72 @@ export function conn(L: WithCells & { rails: Rail[] }, k: string, s: number) {
   return null;
 }
 
-/** Verbrauchte Teile einer Bahn. */
-export function usage(L: Pick<Layout, 'cells' | 'rails' | 'ebenen'>) {
+/**
+ * Höhenteile je Feld und je Säule. Türme aus dem Bestand gehen an die höchsten Stapel zuerst
+ * (jeder Turm spart gleich viele große Steine, die Summe hängt also nicht von der Verteilung ab).
+ * Säulen: Schlüssel „Ebenenindex:Säule 0–2“.
+ */
+export function stoneAlloc(L: Pick<Layout, 'cells' | 'ebenen'>, inv: Inventory = {}) {
+  const items: { kind: 'c' | 'p'; k: string; s: number }[] = [],
+    cells = new Map<string, Stack>(),
+    pils = new Map<string, Stack>();
+  // Felder mit Durchgang zuerst: sie brauchen einen Turm mit Durchgang
+  let freeD = inv.durch || 0;
+  for (const c of L.cells.values()) {
+    if (isT(c)) continue;
+    const s = Math.max(0, c.h - baseH(L, c.q, c.r));
+    if (c.tun != null && s >= TURM_H && freeD > 0) {
+      cells.set(c.k, durchStack(s));
+      freeD--;
+    } else items.push({ kind: 'c', k: c.k, s });
+  }
+  (L.ebenen || []).forEach((e, i) => [0, 1, 2].forEach((j) => items.push({ kind: 'p', k: i + ':' + j, s: e.h })));
+  let free = inv.turm || 0;
+  const res: Stack[] = new Array(items.length);
+  items
+    .map((_, i) => i)
+    .sort((a, b) => items[b].s - items[a].s || a - b)
+    .forEach((i) => {
+      res[i] = stack(items[i].s, free > 0);
+      free -= res[i].turm;
+    });
+  items.forEach((x, i) => (x.kind === 'c' ? cells : pils).set(x.k, res[i]));
+  return { cells, pils };
+}
+
+/** Stapel einer Säule aus pillars(L). */
+export const pillarStack = (A: ReturnType<typeof stoneAlloc>, L: Pick<Layout, 'ebenen'>, p: Pillar) => A.pils.get(L.ebenen.indexOf(p.e) + ':' + ePillars(p.e).findIndex((x) => x.k === p.k))!;
+
+/** Stapel als Kurztext, z. B. „1T+2G+1K“. */
+export const stackLabel = (st: Stack) => [st.durch ? st.durch + 'D' : '', st.turm ? st.turm + 'T' : '', st.gross ? st.gross + 'G' : '', st.klein ? st.klein + 'K' : ''].filter(Boolean).join('+');
+
+/** Verbrauchte Teile einer Bahn. Mit Bestand werden vorhandene Türme statt Höhensteinen gezählt. */
+export function usage(L: Pick<Layout, 'cells' | 'rails' | 'ebenen'>, inv: Inventory = {}) {
   const u: Record<string, number> = {},
     add = (k: string, n: number) => {
       u[k] = (u[k] || 0) + n;
     };
+  const A = stoneAlloc(L, inv);
   for (const c of L.cells.values()) {
     add(c.el.type, 1);
     if (isT(c)) {
       add('faenger', 1);
       continue;
     }
-    const s = Math.max(0, c.h - baseH(L, c.q, c.r));
-    add('gross', Math.floor(s / 2));
-    add('klein', s % 2);
+    const st = A.cells.get(c.k)!;
+    add('gross', st.gross);
+    add('klein', st.klein);
+    add('turm', st.turm);
+    if (st.durch) add('durch', st.durch);
   }
-  (L.ebenen || []).forEach((e) => {
+  (L.ebenen || []).forEach((_, i) => {
     add('ebene', 1);
-    add('gross', 3 * Math.floor(e.h / 2));
-    add('klein', 3 * (e.h % 2));
+    for (let j = 0; j < 3; j++) {
+      const st = A.pils.get(i + ':' + j)!;
+      add('gross', st.gross);
+      add('klein', st.klein);
+      add('turm', st.turm);
+    }
   });
   for (const R of L.rails) add(GN[R.g], 1);
   for (const k in u) if (!u[k]) delete u[k];

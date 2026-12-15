@@ -4,7 +4,7 @@
  * Der Generator läuft im Web Worker (gen-client.ts) mit Fortschritt und Abbrechen.
  */
 import {
-  DN, LABEL, CUSTOM_INV, PRESET, TYPES, parseInventoryText, buildOrder, buildSteps, deserialize, ebOf, evaluate, fmt, isT, kq, lab, labc, m6, orient, parseBoard, pillars, ports, secs, serialize, startsOf, usage,
+  DN, LABEL, CUSTOM_INV, pillarStack, stoneAlloc, stepParts, PRESET, TYPES, parseInventoryText, buildOrder, buildSteps, deserialize, ebOf, evaluate, fmt, isT, kq, lab, labc, m6, orient, parseBoard, pillars, ports, secs, serialize, startsOf, usage,
   type BuildStep, type ElType, type Inventory, type Issue, type Layout, type PartKey, type Settings, type SimResult,
 } from '../core';
 import { boardSVG } from '../render/board-svg';
@@ -16,7 +16,12 @@ const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getEleme
 const inp = (id: string) => $<HTMLInputElement>(id);
 /** Wie num(id, d, lo, hi) im Prototyp. */
 const num = (id: string, d: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, +inp(id).value || d));
-const settingsFromInputs = (): Settings => ({ len: num('len', 100, 3, 300), board: inp('board').value, lvl: num('lvl', 6, 1, 10), ns: num('ns', 1, 1, 4), neb: num('neb', 1, 0, 4), nb: num('nb', 1, 1, 6), gap: num('gap', 1, 0.2, 5) });
+/** Wie num, aber 0 ist ein gültiger Wert (Ebenen). */
+const num0 = (id: string, d: number, lo: number, hi: number) => {
+  const v = inp(id).value.trim();
+  return Math.max(lo, Math.min(hi, v === '' || !Number.isFinite(+v) ? d : +v));
+};
+const settingsFromInputs = (): Settings => ({ len: num('len', 100, 3, 300), board: inp('board').value, lvl: num('lvl', 8, 1, 10), ns: num('ns', 1, 1, 4), neb: num0('neb', 3, 0, 4), nb: num('nb', 1, 1, 6), gap: num('gap', 1, 0.2, 5) });
 const boardNow = () => parseBoard(inp('board').value);
 
 const INV_KEY = 'gtx-inv',
@@ -51,13 +56,34 @@ let SEED = Math.floor(Math.random() * 1e6),
   CANCELLED = false;
 const gen = new GenClient();
 
+/* Haken „schon gesetzt“ in der Bauanleitung, je Bahn im Browser gespeichert */
+const DONE_KEY = 'graviplan-done';
+let DONE = new Set<string>();
+const trackSig = () => JSON.stringify(serialize(LAY, settingsFromInputs()).cells);
+function loadDone() {
+  DONE = new Set();
+  try {
+    const o = JSON.parse(localStorage.getItem(DONE_KEY) || 'null');
+    if (o && o.sig === trackSig() && Array.isArray(o.ids)) DONE = new Set(o.ids);
+  } catch {
+    /* kaputter Eintrag: neu anfangen */
+  }
+}
+function saveDone() {
+  try {
+    localStorage.setItem(DONE_KEY, JSON.stringify({ sig: trackSig(), ids: [...DONE] }));
+  } catch {
+    /* Speicher voll oder gesperrt */
+  }
+}
+
 function recompute(keepStep?: boolean) {
   cancelAnimationFrame(anim);
   $('clock').textContent = '';
   const ev = evaluate(LAY, INV, boardNow(), num('nb', 1, 1, 6), num('gap', 1, 0.2, 5));
   ISS = ev.issues;
   SIM = ev.sim;
-  STEPS = buildSteps(LAY, SIM.order);
+  STEPS = buildSteps(LAY, SIM.order, INV);
   if (!keepStep) SI = 0;
   SI = Math.max(0, Math.min(SI, STEPS.length - 1));
   renderAll();
@@ -134,47 +160,44 @@ function renderBuild() {
     $('top2').innerHTML = '';
     $('cap').textContent = 'Noch keine Bahn.';
     $('stepsel').innerHTML = '';
+    $('parts').innerHTML = '';
     $('stepsel').dataset.o = '';
     $('steps').innerHTML = '';
     $('use').innerHTML = '';
     return;
   }
   const st = STEPS[SI],
-    r = isoSVG(LAY, st, ROT, board);
+    r = isoSVG(LAY, st, ROT, board, INV, DONE);
   iso.setAttribute('viewBox', r.vb);
   iso.innerHTML = r.s;
-  const t2 = topSVG(LAY, st, board),
+  const t2 = topSVG(LAY, st, board, INV, DONE),
     tp = $('top2');
   tp.setAttribute('viewBox', t2.vb);
   tp.innerHTML = t2.s;
   $('cap').innerHTML = st.cap;
+  const ps = stepParts(LAY, st, INV),
+    allDone = (p: { id: string }[]) => p.length > 0 && p.every((x) => DONE.has(x.id));
+  $('parts').innerHTML = ps.length ? ps.map((p) => '<button data-id="' + p.id + '" aria-pressed="' + DONE.has(p.id) + '">' + p.label + '</button>').join('') + (ps.length > 1 ? '<button class="all" data-all="1" aria-pressed="' + allDone(ps) + '">Alle gesetzt</button>' : '') : '';
   const sel = $<HTMLSelectElement>('stepsel'),
-    opts = STEPS.map((s, i) => '<option value="' + i + '">' + (i + 1) + ' / ' + STEPS.length + ' · ' + s.lab + '</option>').join('');
+    opts = STEPS.map((s, i) => '<option value="' + i + '">' + (i + 1) + ' / ' + STEPS.length + ' · ' + s.lab + (allDone(stepParts(LAY, s, INV)) ? ' ✓' : '') + '</option>').join('');
   if (sel.dataset.o !== opts) {
     sel.innerHTML = opts;
     sel.dataset.o = opts;
   }
   sel.value = String(SI);
-  $<HTMLButtonElement>('prev').disabled = SI === 0;
-  $<HTMLButtonElement>('next').disabled = SI === STEPS.length - 1;
+  $<HTMLButtonElement>('prev').disabled = $<HTMLButtonElement>('first').disabled = SI === 0;
+  $<HTMLButtonElement>('next').disabled = $<HTMLButtonElement>('last').disabled = SI === STEPS.length - 1;
   const ord = buildOrder(LAY, SIM.order).map((k) => LAY.cells.get(k)!);
-  const PLs = [...pillars(LAY).values()];
+  const PLs = [...pillars(LAY).values()],
+    AL = stoneAlloc(LAY, INV),
+    parts = (st: { turm: number; gross: number; klein: number }) => [st.turm ? st.turm + '× Turm' : '', st.gross ? st.gross + '× groß' : '', st.klein ? st.klein + '× klein' : ''].filter(Boolean);
   const towers = [
-    ...PLs.map((p) => {
-      const g = Math.floor(p.h / 2),
-        k = p.h % 2;
-      return '<li><b>' + lab(p.q, p.r) + '</b> Säule für die Ebene: ' + [g ? g + '× groß' : '', k ? k + '× klein' : ''].filter(Boolean).join(' + ') + '</li>';
-    }),
+    ...PLs.map((p) => '<li><b>' + lab(p.q, p.r) + '</b> Säule für die Ebene: ' + parts(pillarStack(AL, LAY, p)).join(' + ') + '</li>'),
     ...ord.map((c) => {
       const e = ebOf(LAY, c.q, c.r);
       if (isT(c)) return '<li><b>' + labc(c) + '</b> Trichter in der Ebene, darunter Fänger auf der Platte</li>';
-      const s = c.h - (e ? e.h : 0),
-        g = Math.floor(s / 2),
-        k = s % 2,
-        parts: string[] = [];
-      if (g) parts.push(g + '× groß');
-      if (k) parts.push(k + '× klein');
-      return '<li><b>' + labc(c) + '</b> ' + (e ? 'auf der Ebene: ' : '') + (parts.length ? parts.join(' + ') : e ? 'direkt' : 'direkt auf die Platte') + '</li>';
+      const ps = parts(AL.cells.get(c.k)!);
+      return '<li><b>' + labc(c) + '</b> ' + (e ? 'auf der Ebene: ' : '') + (ps.length ? ps.join(' + ') : e ? 'direkt' : 'direkt auf die Platte') + '</li>';
     }),
   ].join('');
   const els = ord.map((c) => '<li><b>' + labc(c) + '</b> ' + LABEL[c.el.type] + orient(c) + '</li>').join('');
@@ -187,14 +210,14 @@ function renderBuild() {
     })
     .join('');
   $('steps').innerHTML = '<div><h3>1 · Türme</h3><ol>' + towers + '</ol></div><div><h3>2 · Elemente</h3><ol>' + els + '</ol></div><div><h3>3 · Schienen</h3><ol>' + (rs || '<li>Keine Schienen</li>') + '</ol></div>';
-  const u = usage(LAY);
+  const u = usage(LAY, INV);
   $('use').innerHTML = '<thead><tr><th>Teil</th><th>Gebraucht</th><th>Vorhanden</th></tr></thead><tbody>' + (Object.keys(LABEL) as PartKey[]).filter((k) => u[k]).map((k) => '<tr><td>' + LABEL[k] + '</td><td class="n' + (u[k] > (INV[k] || 0) ? ' over' : '') + '">' + u[k] + '</td><td class="n">' + (INV[k] || 0) + '</td></tr>').join('') + '</tbody>';
 }
 
 /* ---------- Bestand ---------- */
 
 function renderInvSum() {
-  const grp: Record<string, PartKey[]> = { Elemente: ['start', 'start3', 'kurve', 'weiche', 'kreuzung', 'kanone', 'trichter', 'faenger', 'ziel', 'ebene'], Schienen: ['kurz', 'mittel', 'lang'], Höhensteine: ['gross', 'klein'] };
+  const grp: Record<string, PartKey[]> = { Elemente: ['start', 'start3', 'kurve', 'weiche', 'kreuzung', 'kanone', 'trichter', 'faenger', 'ziel', 'ebene'], Schienen: ['kurz', 'mittel', 'lang'], Höhensteine: ['gross', 'klein', 'turm'] };
   const sum = (ks: string[]) => ks.reduce((a, k) => a + (INV[k] || 0), 0),
     tot = sum(Object.keys(LABEL));
   $('invsum').innerHTML = '<div class="tot"><b>' + tot + '</b><span>Teile insgesamt</span></div>' + Object.entries(grp).map(([n, ks]) => '<div><b>' + sum(ks) + '</b><span>' + n + '</span></div>').join('');
@@ -205,32 +228,32 @@ function renderInv() {
 }
 
 function renderStats() {
-  const u = usage(LAY),
+  const u = usage(LAY, INV),
     n = LAY.cells.size,
     el = (['start', 'start3', 'kurve', 'kreuzung', 'weiche', 'kanone', 'trichter', 'ziel'] as ElType[]).filter((k) => u[k]);
   const PL: Record<ElType, string> = { start: 'Starts', start3: 'Starts 3-fach', kurve: 'Kurven', kreuzung: 'Kreuzungen', weiche: 'Weichen', kanone: 'Magnetkanonen', trichter: 'Trichter', ziel: 'Ziele' };
   $('stats').innerHTML = n
     ? '<span><b>' + n + '</b>Elemente verbaut</span>' + el.map((k) => '<span><i style="background:' + COL[k] + '"></i><em>' + u[k] + '</em> ' + (u[k] > 1 ? PL[k] : LABEL[k]) + '</span>').join('') +
-      '<span><em>' + LAY.rails.length + '</em> Schienen (' + ['kurz', 'mittel', 'lang'].map((k) => (u[k] || 0) + ' ' + k).join(', ') + ')</span><span><em>' + ((u.gross || 0) + (u.klein || 0)) + '</em> Höhensteine (' + (u.gross || 0) + ' groß, ' + (u.klein || 0) + ' klein)</span>' +
+      '<span><em>' + LAY.rails.length + '</em> Schienen (' + ['kurz', 'mittel', 'lang'].map((k) => (u[k] || 0) + ' ' + k).join(', ') + ')</span><span><em>' + ((u.gross || 0) + (u.klein || 0)) + '</em> Höhensteine (' + (u.gross || 0) + ' groß, ' + (u.klein || 0) + ' klein)</span>' + (u.turm ? '<span><em>' + u.turm + '</em> ' + (u.turm > 1 ? 'Türme' : 'Turm') + '</span>' : '') +
       ((LAY.ebenen || []).length ? '<span><em>' + LAY.ebenen.length + '</em> Ebene' + (LAY.ebenen.length > 1 ? 'n' : '') + '</span>' : '')
     : '';
 }
 
 function renderSeedInfo() {
   const ns = startsOf(LAY).length,
-    nebWant = Math.min(INV.ebene || 0, num('neb', 1, 0, 4));
+    nebWant = Math.min(INV.ebene || 0, num0('neb', 3, 0, 4));
   let t = '';
   if ((LAY.ebenen || []).length < nebWant && LAY.cells.size) t += 'Eingebaut ' + (LAY.ebenen || []).length + ' von ' + nebWant + ' Ebenen – für mehr reichten Platz oder Höhensteine nicht. ';
   if (LAY.cells.size && LAY.want) t += 'Gebaut: ' + LAY.cells.size + ' Elemente (gewünscht ' + LAY.want + '). ';
   if (LAY.lim) t += 'Mehr als ' + LAY.target + ' gehen nicht – ' + (LAY.lim.startsWith('Bahn') ? 'so viele Bahnelemente hat dein Bestand insgesamt' : 'so viele Felder hat das Brett') + '. ';
   if (LAY.cells.size && LAY.target && LAY.cells.size < LAY.target * 0.8) {
-    const u = usage(LAY),
+    const u = usage(LAY, INV),
       st = (u.gross || 0) * 2 + (u.klein || 0),
       have = (INV.gross || 0) * 2 + (INV.klein || 0);
     t += st >= have * 0.8 ? 'Weiter kam der Generator nicht, weil die Höhensteine fast aufgebraucht sind (' + (u.gross || 0) + ' von ' + (INV.gross || 0) + ' großen, ' + (u.klein || 0) + ' von ' + (INV.klein || 0) + ' kleinen). ' : 'Eine längere Bahn hat der Generator nicht gefunden – „Neue Bahn“ nochmal versuchen. ';
   }
   if (LAY.shrunk && LAY.cells.size) t += 'Mit dem Bestand ging nur eine kürzere Bahn. ';
-  if (LAY.H && LAY.H < num('lvl', 6, 1, 10) * 2) t += 'Starthöhe auf ' + fmt(LAY.H) + ' Ebenen gesenkt, sonst reichen die Höhensteine nicht. ';
+  if (LAY.H && LAY.H < num('lvl', 8, 1, 10) * 2) t += 'Starthöhe auf ' + fmt(LAY.H) + ' Ebenen gesenkt, sonst reichen die Höhensteine nicht. ';
   t += 'Bahn Nr. ' + SEED + ' · ' + ns + ' Start' + (ns > 1 ? 's' : '') + ', ' + LAY.cells.size + ' Elemente, ' + LAY.rails.length + ' Schienen' + (GEN_MS ? ', gerechnet in ' + (GEN_MS / 1000).toFixed(1).replace('.', ',') + ' s' : '') + '. Farbige Linien = Öffnungen, K/M/L = Schienenlänge, Zahl = Höhe in Ebenen.';
   $('seedinfo').textContent = t;
 }
@@ -281,6 +304,7 @@ async function newTrack(seed: number) {
     });
     if (!res) return; // abgebrochen oder ersetzt
     LAY = res.plan.layout;
+    loadDone();
     DIAG = res.plan.diag;
     GEN_MS = res.ms;
     setBusy(false);
@@ -378,6 +402,7 @@ function deser(o: unknown) {
   gen.cancel();
   setBusy(false);
   LAY = layout;
+  loadDone();
   DIAG = [];
   GEN_MS = 0;
   SEL = null;
@@ -479,7 +504,7 @@ export function start() {
     newTrack(SEED);
   });
   $('invcopy').addEventListener('click', () => {
-    const t = JSON.stringify({ bestand: INV, elemente: num('len', 100, 3, 300), brett: inp('board').value, starthoehe: num('lvl', 6, 1, 10), starts: num('ns', 1, 1, 4), ebenen: num('neb', 1, 0, 4), durchgaenge: num('nb', 1, 1, 6) }),
+    const t = JSON.stringify({ bestand: INV, elemente: num('len', 100, 3, 300), brett: inp('board').value, starthoehe: num('lvl', 8, 1, 10), starts: num('ns', 1, 1, 4), ebenen: num0('neb', 3, 0, 4), durchgaenge: num('nb', 1, 1, 6) }),
       ta = $<HTMLTextAreaElement>('invtxt');
     ta.value = t;
     ta.select();
@@ -518,8 +543,35 @@ export function start() {
     SI = Math.max(0, Math.min(STEPS.length - 1, SI + d));
     renderBuild();
   };
+  const goTo = (i: number) => {
+    SI = Math.max(0, Math.min(STEPS.length - 1, i));
+    renderBuild();
+  };
   $('prev').addEventListener('click', () => go(-1));
   $('next').addEventListener('click', () => go(1));
+  $('first').addEventListener('click', () => goTo(0));
+  $('last').addEventListener('click', () => goTo(STEPS.length - 1));
+  // Haken setzen: Teil in einer Ansicht antippen oder Knopf unter der Beschreibung
+  const toggle = (id: string) => {
+    if (DONE.has(id)) DONE.delete(id);
+    else DONE.add(id);
+    saveDone();
+    renderBuild();
+  };
+  const onPart = (ev: Event) => {
+    const t = (ev.target as Element).closest('[data-id],[data-all]') as HTMLElement | SVGElement | null;
+    if (!t || !STEPS.length) return;
+    if (t.getAttribute('data-all')) {
+      const ps = stepParts(LAY, STEPS[SI], INV),
+        on = !ps.every((p) => DONE.has(p.id));
+      ps.forEach((p) => (on ? DONE.add(p.id) : DONE.delete(p.id)));
+      saveDone();
+      renderBuild();
+    } else toggle(t.getAttribute('data-id')!);
+  };
+  $('parts').addEventListener('click', onPart);
+  $('iso').addEventListener('click', onPart);
+  $('top2').addEventListener('click', onPart);
   $('rl').addEventListener('click', () => {
     ROT = (ROT + 330) % 360;
     renderBuild();
@@ -591,6 +643,10 @@ export function start() {
     }
     if (ev.key === 'ArrowLeft') {
       go(-1);
+      ev.preventDefault();
+    }
+    if (ev.key === 'Home' || ev.key === 'End') {
+      goTo(ev.key === 'Home' ? 0 : STEPS.length - 1);
       ev.preventDefault();
     }
   });

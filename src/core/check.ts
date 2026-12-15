@@ -1,7 +1,7 @@
 /** Prüfung einer Bahn: Anschlüsse, Gefälle, Abstände, Ebenen, Trichter, Bestand. */
 import { DIRS, DN, fmt, hexD, inB, key, kq, lab, labc, type Board } from './board';
-import { ebCells, ebOf, endH, isT, pillars, usage } from './model';
-import { CLEAR, GN, LABEL, ports } from './rules';
+import { baseH, ebCells, ebOf, endH, isT, pillars, stoneAlloc, usage } from './model';
+import { CLEAR, GN, LABEL, inHole, ports } from './rules';
 import { simulate, type SimResult } from './simulate';
 import type { Inventory, Issue, Layout, PartKey } from './types';
 
@@ -29,9 +29,11 @@ export function check(L: Pick<Layout, 'cells' | 'rails' | 'ebenen'>, inv: Invent
     }
     if (e && c.h < e.h) iss.push({ lvl: 'err', msg: LABEL[c.el.type] + ' in ' + labc(c) + ' liegt unter der Ebene – darunter zu bauen kann der Prototyp noch nicht', keys: [c.k] });
   });
-  const u = usage(L);
+  const u = usage(L, inv);
   for (const k in u) if (u[k] > (inv[k] || 0)) iss.push({ lvl: 'err', msg: 'Zu wenige Teile: ' + LABEL[k as PartKey] + ' – gebraucht ' + u[k] + ', vorhanden ' + (inv[k] || 0) });
-  const over = new Map<string, { i: number; h: number }[]>();
+  const over = new Map<string, { i: number; h: number }[]>(),
+    AL = stoneAlloc(L, inv),
+    tunUsed = new Map<string, number>();
   L.rails.forEach((R, i) => {
     const A = L.cells.get(R.a),
       B = L.cells.get(R.b);
@@ -50,7 +52,10 @@ export function check(L: Pick<Layout, 'cells' | 'rails' | 'ebenen'>, inv: Invent
         c = L.cells.get(k),
         eb = ebOf(L, q, r);
       if (eb && hh < eb.h) iss.push({ lvl: 'err', msg: 'Schiene ' + labc(A) + ' → ' + labc(B) + ' führt in ' + lab(q, r) + ' durch die Ebene', rails: [i] });
-      if (c && hh < c.h + CLEAR) iss.push({ lvl: 'err', msg: 'Schiene ' + labc(A) + ' → ' + labc(B) + ' stößt in ' + labc(c) + ' an das Element', rails: [i], keys: [c.k] });
+      // Durch einen Turm mit Durchgang darf genau eine Schiene in Achsrichtung führen
+      const through = !!c && hh < c.h + CLEAR && !!AL.cells.get(c.k)?.durch && c.tun === R.sa % 3 && inHole(hh - baseH(L, q, r)) && (tunUsed.get(c.k) ?? i) === i;
+      if (through) tunUsed.set(c.k, i);
+      if (c && hh < c.h + CLEAR && !through) iss.push({ lvl: 'err', msg: 'Schiene ' + labc(A) + ' → ' + labc(B) + ' stößt in ' + labc(c) + ' an das Element', rails: [i], keys: [c.k] });
       if (!over.has(k)) over.set(k, []);
       over.get(k)!.push({ i, h: hh });
     }
