@@ -1,0 +1,793 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>GraviTrax Bahnplaner</title>
+<meta name="claude:search" content="Prototyp eines Murmelbahn-Planers für GraviTrax: erzeugt aus dem eigenen Teilebestand eine Bahn auf einem Hex-Raster, prüft sie nach Regeln und lässt mehrere Kugeln gleichzeitig animiert durchlaufen. Dazu eine grafische 3D-Bauanleitung Schritt für Schritt und ein editierbares Inventar. Ähnlich einem Track-Generator oder Kugelbahn-Simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mute:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#d9d9d9,#2c2c2c);--red:#e4002b;--panel:light-dark(#f4f4f4,#181818);--ok:light-dark(#0a7a3a,#3ccf7a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-stretch:112%;font-weight:800;line-height:1.05;margin:0}
+h2{font-size:24px;border-top:4px solid var(--ink);padding-top:10px;margin:36px 0 12px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px 48px}
+button,select,input{font:inherit;font-size:16px;color:var(--ink)}
+button{min-height:44px;padding:0 16px;border:2px solid var(--ink);background:var(--bg);cursor:pointer;font-weight:700}
+button.pri{background:var(--red);border-color:var(--red);color:#fff}
+button:disabled{opacity:.35;cursor:default}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+select,input{min-height:44px;border:2px solid var(--line);background:var(--bg);padding:0 8px}
+.hint{font-size:13px;color:var(--mute);margin:6px 0 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+header{padding:24px 0 14px;border-bottom:4px solid var(--ink)}
+header h1{font-size:clamp(32px,6vw,48px)}
+header p{margin:6px 0 0;color:var(--mute);max-width:60ch}
+.verdict{font-size:clamp(20px,3.4vw,28px);font-weight:800;font-stretch:112%;margin:16px 0 4px}
+.verdict.ok{color:var(--ok)}.verdict.bad{color:var(--red)}
+</style>
+<header>
+  <h1>GraviTrax Bahnplaner</h1>
+  <p>Erzeugt aus deinem Teilebestand eine Bahn, prüft sie und lässt mehrere Kugeln gleichzeitig durchlaufen. Prototyp, Regeln vereinfacht.</p>
+</header>
+<div id="verdict" class="verdict"></div>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;margin-top:8px}
+@media(max-width:860px){.main{grid-template-columns:minmax(0,1fr)}}
+.board{background:var(--panel);padding:8px;position:relative}
+.board svg{width:100%;height:auto;display:block;touch-action:manipulation}
+#stats{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;padding:4px 6px 8px;font-size:13px;color:var(--mute)}
+#stats b{font-size:28px;font-stretch:112%;color:var(--ink);font-variant-numeric:tabular-nums;margin-right:4px}
+#stats span i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px}
+#stats span{white-space:nowrap}
+#stats span em{font-style:normal;font-weight:700;color:var(--ink)}
+#clock{font-weight:800;font-variant-numeric:tabular-nums;font-size:18px;margin-left:auto}
+.hx{fill:var(--bg);stroke:var(--line);stroke-width:1;cursor:pointer}
+.hx.on{stroke:var(--ink);stroke-width:1.5}
+.hx.bad{stroke:var(--red);stroke-width:3.5}
+.hx.sel{stroke:var(--red);stroke-width:3;stroke-dasharray:5 3}
+.cl{fill:var(--mute);font-size:9px;text-anchor:middle;pointer-events:none;opacity:.7}
+.rail{stroke:light-dark(#2a2a2a,#e8e8e8);stroke-width:7;stroke-linecap:round;pointer-events:none}
+.rail.bad{stroke:var(--red)}
+.rl{font-size:9px;font-weight:800;text-anchor:middle;pointer-events:none;fill:var(--bg)}
+.port{stroke:var(--red);stroke-width:5;stroke-linecap:round;pointer-events:none}
+.ec{fill:#fff;stroke:#111;stroke-width:1.5;pointer-events:none}
+.et{font-size:11px;font-weight:800;text-anchor:middle;fill:#111;pointer-events:none}
+.ht{font-size:9px;font-weight:700;text-anchor:middle;pointer-events:none}
+.bl circle{stroke:#fff;stroke-width:2}
+.bl text{font-size:8px;font-weight:800;fill:#fff;text-anchor:middle;pointer-events:none}
+.ctl{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px;align-items:center}
+.ctl label{display:flex;gap:6px;align-items:center;font-size:14px;color:var(--mute)}
+.ctl input[type=number]{width:72px}
+.edit{border:2px solid var(--ink);padding:12px;margin-top:12px}
+.edit b{font-stretch:112%}
+.tl{list-style:none;padding:0;margin:8px 0 0;display:grid;gap:6px}.tl li{display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;border-top:1px solid var(--line);padding-top:6px}.tl li span{flex:1;min-width:140px}.tl li small{display:block;color:var(--mute);font-size:13px}.tl button{min-height:40px;padding:0 12px}
+.edit .ctl{margin-top:8px}
+</style>
+<div class="main">
+  <div>
+    <div class="board"><div id="stats"></div><svg id="svg" role="img" aria-label="Bahn auf Hex-Raster, Draufsicht"></svg></div>
+    <div class="ctl">
+      <button class="pri" id="run">Kugeln starten</button>
+      <button id="gen">Neue Bahn</button>
+      <span id="clock"></span>
+    </div>
+    <div class="ctl">
+      <label>Elemente <input type="number" id="len" min="3" max="300" value="100"></label>
+      <label>Brett <select id="board"><option value="9x7">klein 9×7</option><option value="12x9">mittel 12×9</option><option value="15x11" selected>groß 15×11</option></select></label>
+      <label>Starthöhe <input type="number" id="lvl" min="1" max="10" value="6"></label>
+      <label>Starts <input type="number" id="ns" min="1" max="4" value="1"></label>
+      <label>Ebenen <input type="number" id="neb" min="0" max="4" value="1"></label>
+      <label>Durchgänge je Start <input type="number" id="nb" min="1" max="6" value="1"></label>
+      <label>Abstand s <input type="number" id="gap" min="0.2" max="5" step="0.1" value="1"></label>
+    </div>
+    <p class="hint">„Elemente“ zählt die Bahnelemente (Start, Kurven, Weichen …), ohne Schienen und Höhensteine.</p>
+    <p class="hint" id="seedinfo"></p>
+    <div id="startwarn"></div>
+    <div class="edit" id="edit"></div>
+    <div class="edit" id="savebox"><b>Bahnen speichern</b>
+      <div class="ctl"><input id="tname" placeholder="Name der Bahn" maxlength="60" style="flex:1;min-width:140px" aria-label="Name der Bahn"><button id="tsave" class="pri">Speichern</button></div>
+      <p class="hint" id="tinfo">Gespeichert wird in diesem Browser.</p>
+      <ul class="tl" id="tlist"></ul>
+      <details><summary>Als Text teilen oder laden</summary><textarea id="ttxt" rows="3" style="width:100%;font:13px/1.4 monospace" aria-label="Bahn als Text"></textarea><div class="ctl"><button id="tcopy">Aktuelle Bahn als Text</button><button id="tload">Text laden</button></div></details>
+    </div>
+  </div>
+  <div>
+    <style>
+    .balls{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+    .balls li{padding:8px 10px;background:var(--panel);border-left:5px solid var(--line);font-size:15px}
+    .balls li.ok{border-color:var(--ok)}.balls li.no{border-color:var(--red)}
+    .iss{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:6px}
+    .iss li{font-size:15px;padding-left:22px;position:relative}
+    .iss li::before{content:"";position:absolute;left:0;top:7px;width:12px;height:12px;background:var(--red)}
+    .iss li.warn::before{background:#f0a500}
+    .iss li.okk::before{background:var(--ok)}
+    #prof{width:100%;height:120px;display:block;margin-top:8px}
+    </style>
+    <h2 style="margin-top:0">Simulation</h2>
+    <ul class="balls" id="balls"></ul>
+    <svg id="prof" aria-label="Höhenprofil Kugel 1"></svg>
+    <p class="hint">Höhenprofil der ersten Kugel, in Ebenen.</p>
+    <h2>Prüfung</h2>
+    <ul class="iss" id="iss"></ul>
+  </div>
+</div>
+
+<style>
+.bv{background:var(--panel);padding:12px}
+.bv svg{width:100%;height:auto;display:block;touch-action:pan-y}
+.views{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:12px;align-items:center}@media(max-width:760px){.views{grid-template-columns:minmax(0,1fr)}}
+#top2 .hx{cursor:default}
+.rotc{display:flex;gap:8px;align-items:center;justify-content:flex-end}.rotc span{font-size:13px;color:var(--mute);margin-right:auto}.rotc button{min-width:44px;padding:0;font-size:20px}
+.leg{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:8px;font-size:13px}.leg i{display:inline-block;width:12px;height:12px;margin-right:5px;vertical-align:-1px;border-radius:2px}
+.bvc{display:flex;gap:8px;align-items:center;justify-content:space-between;margin-top:10px}
+#stepsel{flex:1;max-width:340px;font-weight:700}
+#cap{font-size:17px;margin:10px 0 0;max-width:70ch}
+#cap b{font-stretch:112%}
+.iso-pl{fill:none;stroke:var(--line);stroke-width:1}
+.iso-l{fill:none;stroke:rgba(0,0,0,.35);stroke-width:1}
+.iso-r{stroke:light-dark(#2a2a2a,#e8e8e8);stroke-width:6;stroke-linecap:round}
+.iso-r.new{stroke:var(--red);stroke-width:7}
+.iso-p{stroke:#111;stroke-width:3.5;stroke-linecap:round}
+.iso-p.new{stroke:var(--red);stroke-width:4.5}
+.iso-t{font-size:10px;font-weight:800;text-anchor:middle;fill:#111}
+.iso-lab{font-size:9px;font-weight:700;text-anchor:middle;fill:var(--mute)}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:24px;margin-top:12px}
+.steps h3{font-size:17px;margin:0 0 8px;font-stretch:112%}
+.steps ol{margin:0;padding-left:22px}
+.steps li{margin:3px 0}
+.steps li b{display:inline-block;min-width:2.4em}
+details{margin-top:16px}
+summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+</style>
+<h2>Bauanleitung</h2>
+<div class="bv" tabindex="0" id="bv" aria-label="Bauanleitung, mit Pfeiltasten blättern">
+  <div class="rotc"><span>Ansicht drehen</span><button id="rl" aria-label="Ansicht nach links drehen">↺</button><button id="rr" aria-label="Ansicht nach rechts drehen">↻</button></div>
+  <div class="views"><svg id="iso" role="img" aria-label="3D-Ansicht des aktuellen Bauschritts"></svg><svg id="top2" role="img" aria-label="Draufsicht des aktuellen Bauschritts"></svg></div>
+  <div class="leg" id="leg"></div>
+  <p id="cap"></p>
+  <div class="bvc"><button id="prev">Zurück</button><select id="stepsel" aria-label="Bauschritt wählen"></select><button id="next" class="pri">Weiter</button></div>
+</div>
+<p class="hint">Der rote Pfeil zeigt nach Norden. Rot umrandet = in diesem Schritt neu. Feldnamen wie in der Draufsicht oben. Zum Drehen auch über die Ansicht wischen.</p>
+<details><summary>Anleitung als Liste</summary><div class="steps" id="steps"></div></details>
+
+<style>
+.inv{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,190px),1fr));gap:8px 16px}
+.inv label{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:15px;border-bottom:1px solid var(--line);padding:4px 0}
+.inv input{width:76px;text-align:right}
+#invsum{display:flex;flex-wrap:wrap;gap:8px 28px;margin-top:12px}
+#invsum div{display:flex;flex-direction:column}
+#invsum b{font-size:32px;font-stretch:112%;line-height:1.05;font-variant-numeric:tabular-nums}
+#invsum span{font-size:13px;color:var(--mute)}
+#invsum .tot b{color:var(--red)}
+table{border-collapse:collapse;width:100%}
+td,th{padding:6px 8px;border-bottom:1px solid var(--line);text-align:left;font-size:15px}
+th{font-size:13px;color:var(--mute);font-weight:600}
+td.n{text-align:right;font-variant-numeric:tabular-nums}
+td.over{color:var(--red);font-weight:800}
+</style>
+<h2>Dein Teilebestand</h2>
+<p class="hint">Stückzahlen je Teil. Voreinstellung: GraviTrax Starter-Set, geschätzt – bitte mit deinen Teilen abgleichen. Für mehrere Starts den Bestand „Start“ erhöhen. Änderungen bleiben in diesem Browser gespeichert.</p>
+<div id="invsum"></div>
+<table id="use" style="margin-top:12px"></table>
+<details><summary>Bestand bearbeiten</summary>
+<div class="inv" id="inv"></div>
+<div class="ctl"><button id="preset">Auf Starter-Set zurücksetzen</button><button id="invcopy">Bestand als Text kopieren</button></div>
+<textarea id="invtxt" readonly rows="3" style="width:100%;margin-top:8px;font:13px/1.4 monospace;display:none"></textarea>
+</details>
+
+<h2>Annahmen im Prototyp</h2>
+<ul style="font-size:15px;padding-left:20px;margin:0">
+  <li>Höhen in halben Ebenen: großer Höhenstein = 1 Ebene, kleiner = ½. Die Elemente stehen direkt auf den Höhensteinen.</li>
+  <li>Schienen überspringen 1, 2 oder 3 Felder (kurz, mittel, lang). Sie dürfen flach liegen, solange die Kugel genug Schwung hat; Gefälle höchstens 1½, 2 bzw. 2½ Ebenen. Nach der Magnetkanone darf die Schiene flach liegen oder bis zu 3 Ebenen ansteigen.</li>
+  <li>Start 3-fach: Ausgänge im 120°-Abstand, gibt pro Durchgang drei Kugeln gleichzeitig ab, eine je Richtung. „Durchgänge je Start“ zählt bei ihm also jeweils drei Kugeln.</li>
+  <li>Direkt benachbarte Elemente verbinden sich nur auf gleicher Höhe.</li>
+  <li>Kurve: 60°-Knick. Weiche: Eingang hinten, Ausgänge abwechselnd links und rechts – in der Reihenfolge, in der die Kugeln ankommen. Kreuzung: zwei gerade Wege – der Generator nutzt beide, sodass sich zwei Bahnabschnitte dort treffen können. Trichter und Ziel nehmen Kugeln von mehreren Seiten auf, so können Abschnitte zusammenlaufen. Unter dem Trichter bleibt das Feld frei: Die Kugel fällt senkrecht in einen Fänger auf der Platte und rollt von dort weiter. Eine transparente Ebene deckt 19 Felder ab (Mitte plus zwei Ringe) und liegt auf drei gleich hohen Säulen an jeder zweiten Ecke. Elemente auf der Ebene brauchen nur noch die Höhensteine über der Ebene. Der Trichter sitzt direkt in der Ebene, darunter steht der Fänger auf der Platte. Unter einer Ebene zu bauen kann der Prototyp noch nicht. Die Magnetkanone setzt voraus, dass sie vorab mit Kugeln geladen ist.</li>
+  <li>Schwung: Gefälle auf einer Schiene bringt Schwung (je halbe Ebene mehr), die Schienenlänge kostet etwas. Die Magnetkanone gibt vollen Schwung, der Start mittleren, nach dem Trichter ist kaum Schwung übrig, weil die Kugel senkrecht fällt. Flache Strecken zehren ihn auf – Kurven und Weichen am stärksten, gerade Elemente wie die Kreuzung weniger, flache Schienen am wenigsten. Abwechselnd Element und mittlere oder lange Schiene schafft die Kugel so etwa 3–4 Paare mit Kurven, mit geraden Elementen mehr. Steigung nach der Kanone kostet zusätzlich Schwung.</li>
+  <li>Alle Kugeln rollen mit gleicher Geschwindigkeit. Treffen zwei innerhalb von 0,35 s am selben Element ein (außer im Ziel), gilt das als Zusammenstoß.</li>
+  <li>Schienen dürfen über belegte Felder führen, wenn sie mindestens 1½ Ebenen über dem Element darunter liegen. Kreuzen sich zwei Schienen über einem Feld, brauchen sie ebenfalls 1½ Ebenen Abstand.</li>
+  <li>Keine echte Physik: Die Kugel folgt dem berechneten Pfad. Geschwindigkeit, Sprünge und Magnetkraft sind nur als Regeln abgebildet.</li>
+</ul>
+
+</div>
+<script>
+{
+const DIRS=[[1,0],[1,-1],[0,-1],[-1,0],[-1,1],[0,1]];
+const DN=['O','NO','NW','W','SW','SO'];
+const ANG=[0,-60,-120,180,120,60];
+let COLS=9,ROWS=7;const S=28,W3=Math.sqrt(3),PADX=S*W3/2+6,PADY=S+6,V=200;
+let BW,BH;const setBoard=v=>{const[c,r]=v.split('x').map(Number);COLS=c;ROWS=r;BW=S*W3*(COLS+.5)+12;BH=S*1.5*(ROWS-1)+2*S+12};setBoard('15x11');
+const GN={1:'kurz',2:'mittel',3:'lang'};
+const MAXD={1:3,2:4,3:5},UP=6;
+/* Schwung: nach Gefälle, Kanone oder Trichter voll (1). Flache Schienen und Elemente kosten Schwung, Kurven mehr als gerade Elemente, Schienen am wenigsten. Steigung nach der Kanone kostet je halbe Ebene. */
+const CR={1:.1,2:.08,3:.08},CE={kurve:.22,weiche:.22,kreuzung:.12,kanone:0,trichter:0,ziel:0,start:0,start3:0},CUP=.12;
+const GAIN=.2,TMOM=.3,SMOM=.7;
+const momAfter=(m,g,d,type)=>{if(g)m=d>=0?Math.min(1,m-CR[g]+d*GAIN):m-CR[g]+d*CUP;return m-(CE[type]||0)};
+const PRESET={start:1,start3:0,kurve:21,weiche:2,kreuzung:3,kanone:1,trichter:1,faenger:1,ziel:1,ebene:2,kurz:6,mittel:6,lang:6,gross:40,klein:12};
+const LABEL={start:'Start',start3:'Start 3-fach',kurve:'Kurve',weiche:'Weiche',kreuzung:'Kreuzung',kanone:'Magnetkanone',trichter:'Trichter',faenger:'Fänger',ziel:'Ziel',ebene:'Ebene (transparent)',kurz:'Schiene kurz',mittel:'Schiene mittel',lang:'Schiene lang',gross:'Höhenstein groß',klein:'Höhenstein klein'};
+const LET={start:'S',start3:'3',kurve:'K',weiche:'W',kreuzung:'X',kanone:'M',trichter:'T',ziel:'Z'};
+const TYPES=['start','start3','kurve','weiche','kreuzung','kanone','trichter','ziel'];
+const BCOL=['#e4002b','#1f5fd6','#0a8a4a','#d68a00','#8e44ad','#00a3a3','#e05fa8','#6b4f2a','#5b6b00','#222'];
+const $=id=>document.getElementById(id);
+const m6=v=>((v%6)+6)%6;
+const key=(q,r)=>q+','+r;
+const off2ax=(c,r)=>[c-(r-(r&1))/2,r];
+const ax2off=(q,r)=>[q+(r-(r&1))/2,r];
+const inB=(q,r)=>{const[c,w]=ax2off(q,r);return c>=0&&c<COLS&&w>=0&&w<ROWS};
+const lab=(q,r)=>{const[c,w]=ax2off(q,r);return String.fromCharCode(65+c)+(w+1)};
+const labc=c=>lab(c.q,c.r);
+const px=(q,r)=>[S*W3*(q+r/2)+PADX,S*1.5*r+PADY];
+const fmt=h=>{const f=Math.floor(h/2),hf=h%2;return f===0&&hf?'½':f+(hf?'½':'')};
+const f1=n=>n.toFixed(1);
+const edge=(c,s,f=1)=>{const[x,y]=px(c.q,c.r),a=ANG[s]*Math.PI/180,d=S*W3/2*f;return{x:x+Math.cos(a)*d,y:y+Math.sin(a)*d,h:c.h}};
+const corners=(x,y)=>{const a=[];for(let i=0;i<6;i++){const t=(60*i-30)*Math.PI/180;a.push([x+Math.cos(t)*S,y+Math.sin(t)*S])}return a};
+const secs=t=>t.toFixed(1).replace('.',',')+' s';
+
+let INV={...PRESET};
+try{const s=localStorage.getItem('gtx-inv');if(s)INV={...PRESET,...JSON.parse(s)}}catch(e){}
+const saveInv=()=>{try{localStorage.setItem('gtx-inv',JSON.stringify(INV))}catch(e){}};
+
+function ports(el){const r=el.rot;switch(el.type){
+ case'start':return[r];case'start3':return[r,r+2,r+4].map(m6);case'kurve':return[r,r+2].map(m6);
+ case'kreuzung':return[r,r+1,r+3,r+4].map(m6);case'weiche':return[r+1,r+3,r+5].map(m6);
+ case'kanone':return[r,r+3].map(m6);default:return[0,1,2,3,4,5]}}
+
+function exitSide(c,e,st,dir){const el=c.el,r=el.rot;switch(el.type){
+ case'start':return e===null?{x:r}:{err:'rollt in einen Start hinein'};
+ case'start3':return e===null?{x:dir}:{err:'rollt in einen Start hinein'};
+ case'kurve':if(e===r)return{x:m6(r+2)};if(e===m6(r+2))return{x:r};return{err:'trifft die Kurve von der Seite'};
+ case'kreuzung':return ports(el).includes(e)?{x:m6(e+3)}:{err:'trifft die Kreuzung von der Seite'};
+ case'weiche':{if(e!==m6(r+3))return{err:'kommt nicht über den Eingang in die Weiche'};const s=st[c.k]||0;st[c.k]=1-s;return{x:s?m6(r+5):m6(r+1)}}
+ case'kanone':return e===m6(r+3)?{x:r,boost:true}:{err:'trifft die Magnetkanone falsch herum'};
+ case'trichter':return e===r?{err:'kommt durch den Ausgang in den Trichter'}:(m6(e-r)%2?{err:'stößt an eine Säule der Ebene unter dem Trichter'}:{x:r});
+ case'ziel':return{end:true}}}
+
+function conn(L,k,s){
+ for(let i=0;i<L.rails.length;i++){const R=L.rails[i];
+  if(R.a===k&&R.sa===s)return{to:R.b,entry:R.sb,rail:R,ri:i};
+  if(R.b===k&&R.sb===s)return{to:R.a,entry:R.sa,rail:R,ri:i}}
+ const c=L.cells.get(k),[dq,dr]=DIRS[s],k2=key(c.q+dq,c.r+dr),n=L.cells.get(k2);
+ if(n&&ports(n.el).includes(m6(s+3)))return{to:k2,entry:m6(s+3),direct:true};
+ return null}
+
+const isT=c=>c.el.type==='trichter';
+const hexD=(q1,r1,q2,r2)=>{const dq=q1-q2,dr=r1-r2;return(Math.abs(dq)+Math.abs(dr)+Math.abs(dq+dr))/2};
+const ebOf=(L,q,r)=>(L.ebenen||[]).find(e=>hexD(q,r,e.q,e.r)<=2);
+const baseH=(L,q,r)=>{const e=ebOf(L,q,r);return e?e.h:0};
+const ebCells=e=>{const a=[];for(let dq=-2;dq<=2;dq++)for(let dr=-2;dr<=2;dr++)if(hexD(dq,dr,0,0)<=2)a.push([e.q+dq,e.r+dr]);return a};
+const ePillars=e=>[0,2,4].map(s=>{const q=e.q+2*DIRS[s][0],r=e.r+2*DIRS[s][1];return{k:key(q,r),q,r,h:e.h,e}});
+const pillars=L=>{const m=new Map();(L.ebenen||[]).forEach(e=>ePillars(e).forEach(p=>{if(m.has(p.k))m.get(p.k).dup=true;else m.set(p.k,p)}));return m};
+const endH=(c,s)=>isT(c)&&s===c.el.rot?0:c.h;
+const startsOf=L=>[...L.cells.values()].filter(c=>(c.el.type==='start'||c.el.type==='start3')).sort((a,b)=>a.r-b.r||a.q-b.q);
+
+/* Zeitbasierte Simulation: alle Kugeln rollen gleichzeitig, verarbeitet in Ankunftsreihenfolge */
+function simulate(L,per,gap){
+ const st={},visited=new Set(),visits=[],balls=[];
+ const starts=startsOf(L);
+ starts.forEach((s,si)=>{for(let j=0;j<per;j++){const t=j*gap+si*gap/starts.length,dirs=s.el.type==='start3'?ports(s.el):[null];dirs.forEach(d=>balls.push({id:balls.length+1,si,dir:d,mom:SMOM,start:s.k,t,t0:t,cur:s,e:null,pts:[],times:[],order:[],done:false}))}});
+ const add=(b,p)=>{if(b.pts.length){const q=b.pts[b.pts.length-1];b.t+=Math.hypot(p.x-q.x,p.y-q.y)/V}b.pts.push(p);b.times.push(b.t)};
+ const fin=(b,ok,msg,at)=>{b.done=true;b.ok=ok;b.msg=msg;b.at=at};
+ for(let guard=0;guard<50000;guard++){
+  let b=null;for(const x of balls)if(!x.done&&(!b||x.t<b.t))b=x;
+  if(!b)break;
+  const cur=b.cur,e=b.e,[cx,cy]=px(cur.q,cur.r);
+  visited.add(cur.k);b.order.push(cur.k);
+  add(b,{x:cx,y:cy,h:cur.h});visits.push({k:cur.k,t:b.t,id:b.id,type:cur.el.type});
+  const res=exitSide(cur,e,st,b.dir);
+  if(res.end){fin(b,true,'landet im Ziel '+labc(cur));continue}
+  if(res.err){fin(b,false,labc(cur)+': Kugel '+res.err,cur.k);continue}
+  add(b,edge(cur,res.x));
+  const c=conn(L,cur.k,res.x);
+  if(!c){fin(b,false,'fällt in '+labc(cur)+' am Ausgang '+DN[res.x]+' von der Bahn',cur.k);continue}
+  const nx=L.cells.get(c.to);
+  if(!nx){fin(b,false,'Schiene ab '+labc(cur)+' führt ins Leere',cur.k);continue}
+  const oh=endH(cur,res.x);
+  if(res.boost)b.mom=1;if(isT(cur))b.mom=TMOM;
+  if(c.rail){const d=oh-nx.h,mn=res.boost?-UP:0,mx=MAXD[c.rail.g];
+   if(d<mn){fin(b,false,d<0?'Schiene '+labc(cur)+' → '+labc(nx)+' steigt an'+(res.boost?' – mehr als 3 Ebenen schafft auch die Magnetkanone nicht':', Kugel rollt zurück'):'Schiene '+labc(cur)+' → '+labc(nx)+' liegt flach, Kugel bleibt liegen',cur.k);continue}
+   if(d>mx){fin(b,false,'Schiene '+labc(cur)+' → '+labc(nx)+' ist zu steil ('+fmt(d)+' Ebenen), Kugel springt heraus',cur.k);continue}
+  }
+  b.mom=momAfter(b.mom,c.rail?c.rail.g:0,c.rail?oh-nx.h:0,nx.el.type);
+  if(b.mom<0){fin(b,false,'verliert auf der flachen Strecke den Schwung und bleibt '+(nx.el.type==='kurve'||nx.el.type==='weiche'?'in der '+LABEL[nx.el.type]+' ':'')+'in '+labc(nx)+' liegen',cur.k);continue}
+  if(!c.rail&&nx.h!==oh){fin(b,false,labc(cur)+' und '+labc(nx)+' liegen nicht auf gleicher Höhe'+(oh!==cur.h?' (die Kugel fällt aus dem Trichter in den Fänger auf der Platte)':''),cur.k);continue}
+  add(b,edge(nx,c.entry));
+  b.cur=nx;b.e=c.entry;
+  if(b.order.length>300)fin(b,false,'läuft im Kreis',cur.k);
+ }
+ const meets=[],seen=new Set();
+ const byK={};visits.forEach(v=>{if(v.type!=='ziel'&&v.type!=='start'&&v.type!=='start3')(byK[v.k]=byK[v.k]||[]).push(v)});
+ for(const k in byK){const a=byK[k];for(let i=0;i<a.length;i++)for(let j=i+1;j<a.length;j++)if(a[i].id!==a[j].id&&Math.abs(a[i].t-a[j].t)<.35){const id=[a[i].id,a[j].id].sort((x,y)=>x-y).join('-');if(seen.has(id))continue;seen.add(id);const[q,r]=k.split(',').map(Number);meets.push({k,msg:'Kugel '+Math.min(a[i].id,a[j].id)+' und '+Math.max(a[i].id,a[j].id)+' stoßen in '+lab(q,r)+' zusammen (bei '+secs(Math.min(a[i].t,a[j].t))+')'})}}
+ const order=[];visits.slice().sort((a,b)=>a.t-b.t).forEach(v=>{if(!order.includes(v.k))order.push(v.k)});
+ return{balls,visited,meets,order}}
+
+function usage(L){const u={},add=(k,n)=>{u[k]=(u[k]||0)+n};for(const c of L.cells.values()){add(c.el.type,1);if(isT(c)){add('faenger',1);continue}const s=Math.max(0,c.h-baseH(L,c.q,c.r));add('gross',Math.floor(s/2));add('klein',s%2)}
+ (L.ebenen||[]).forEach(e=>{add('ebene',1);add('gross',3*Math.floor(e.h/2));add('klein',3*(e.h%2))});
+ for(const R of L.rails)add(GN[R.g],1);for(const k in u)if(!u[k])delete u[k];return u}
+
+function check(L){
+ const iss=[],cells=[...L.cells.values()];
+ if(!cells.some(c=>c.el.type==='start'||c.el.type==='start3'))iss.push({lvl:'err',msg:'Kein Start gesetzt'});
+ if(!cells.some(c=>c.el.type==='ziel'))iss.push({lvl:'err',msg:'Kein Ziel gesetzt'});
+ const PL=pillars(L),EB=L.ebenen||[];
+ EB.forEach((e,i)=>{if(!ebCells(e).every(([q,r])=>inB(q,r)))iss.push({lvl:'err',msg:'Die Ebene um '+lab(e.q,e.r)+' ragt über das Brett hinaus'});
+  if(e.h<2)iss.push({lvl:'err',msg:'Die Ebene um '+lab(e.q,e.r)+' liegt zu tief'});
+  EB.forEach((f,j)=>{if(j>i&&hexD(e.q,e.r,f.q,f.r)<=4)iss.push({lvl:'err',msg:'Die Ebenen um '+lab(e.q,e.r)+' und '+lab(f.q,f.r)+' überlappen'})})});
+ L.cells.forEach(c=>{const e=ebOf(L,c.q,c.r);
+  if(isT(c)){if(!e)iss.push({lvl:'err',msg:'Trichter in '+labc(c)+' braucht eine Ebene, in der er sitzt – darunter muss frei sein',keys:[c.k]});else if(c.h!==e.h)iss.push({lvl:'err',msg:'Trichter in '+labc(c)+' muss direkt in der Ebene sitzen (Höhe '+fmt(e.h)+')',keys:[c.k]});else if(PL.has(c.k))iss.push({lvl:'err',msg:'Unter dem Trichter in '+labc(c)+' steht eine Säule – die Kugel kann nicht durchfallen',keys:[c.k]});return}
+  if(e&&c.h<e.h)iss.push({lvl:'err',msg:LABEL[c.el.type]+' in '+labc(c)+' liegt unter der Ebene – darunter zu bauen kann der Prototyp noch nicht',keys:[c.k]})});
+ const u=usage(L);
+ for(const k in u)if(u[k]>(INV[k]||0))iss.push({lvl:'err',msg:'Zu wenige Teile: '+LABEL[k]+' – gebraucht '+u[k]+', vorhanden '+(INV[k]||0)});
+ const over=new Map();
+ L.rails.forEach((R,i)=>{const A=L.cells.get(R.a),B=L.cells.get(R.b);
+  if(!A||!B){iss.push({lvl:'err',msg:'Schiene '+GN[R.g]+' hat an einem Ende kein Element',rails:[i],keys:[A?A.k:R.b,B?B.k:R.a]});return}
+  if(!ports(A.el).includes(R.sa))iss.push({lvl:'err',msg:'Schiene an '+labc(A)+' trifft keine Öffnung (Seite '+DN[R.sa]+') – drehen?',rails:[i],keys:[A.k]});
+  if(!ports(B.el).includes(R.sb))iss.push({lvl:'err',msg:'Schiene an '+labc(B)+' trifft keine Öffnung (Seite '+DN[R.sb]+') – drehen?',rails:[i],keys:[B.k]});
+  const[dq,dr]=DIRS[R.sa];
+  for(let t=1;t<=R.g;t++){const q=A.q+dq*t,r=A.r+dr*t,k=key(q,r),hh=endH(A,R.sa)+(endH(B,R.sb)-endH(A,R.sa))*t/(R.g+1),c=L.cells.get(k),eb=ebOf(L,q,r);
+   if(eb&&hh<eb.h)iss.push({lvl:'err',msg:'Schiene '+labc(A)+' → '+labc(B)+' führt in '+lab(q,r)+' durch die Ebene',rails:[i]});
+   if(c&&hh<c.h+3)iss.push({lvl:'err',msg:'Schiene '+labc(A)+' → '+labc(B)+' stößt in '+labc(c)+' an das Element',rails:[i],keys:[c.k]});
+   if(!over.has(k))over.set(k,[]);over.get(k).push({i,h:hh})}
+ });
+ over.forEach((a,k)=>{for(let x=0;x<a.length;x++)for(let y=x+1;y<a.length;y++)if(Math.abs(a[x].h-a[y].h)<3){const[q,r]=k.split(',').map(Number);iss.push({lvl:'err',msg:'Zwei Schienen kreuzen sich über '+lab(q,r)+' auf fast gleicher Höhe',rails:[a[x].i,a[y].i]})}});
+ return iss}
+
+function rng(seed){let a=seed>>>0;return()=>{a=a+0x6D2B79F5|0;let t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+
+/* Generator: mehrere Starts, Abschnitte dürfen in Trichter oder Ziel zusammenlaufen */
+const mkState=()=>({inv:{...INV},ebenen:[],cells:new Map(),pil:new Map(),rails:[],over:new Map(),used:new Set(),open:[],n:0});
+const clone=s=>({inv:{...s.inv},ebenen:s.ebenen,cells:new Map(s.cells),pil:new Map(s.pil),rails:s.rails.slice(),over:new Map(s.over),used:new Set(s.used),open:s.open.slice(),n:s.n});
+/* Werkzeuge auf einem Bauzustand. Schienen dürfen über Felder führen, wenn darunter 1½ Ebenen Platz ist und keine andere Schiene auf ähnlicher Höhe kreuzt */
+function makeCtx(R,S){
+ const{inv,cells,rails,over,used,pil}=S;
+ const occd=k=>cells.has(k);
+ const kq=k=>k.split(',').map(Number);
+ const take=(k,n=1)=>{inv[k]=(inv[k]||0)-n};
+ const can=(t,h,q,r)=>{if((inv[t]||0)<1)return false;const b=baseH(S,q,r);if(t==='trichter'){const e=ebOf(S,q,r);return(inv.faenger||0)>=1&&!!e&&h===e.h&&!pil.has(key(q,r))}if(h<b)return false;const s=h-b,res=t==='ziel'||t==='start'||t==='start3'?0:2;return(inv.gross||0)>=Math.floor(s/2)+(res?1:0)&&(inv.klein||0)>=s%2};
+ const place=(q,r,h,type,rot)=>{take(type);if(type==='trichter')take('faenger');else{const s=h-baseH(S,q,r);take('gross',Math.floor(s/2));take('klein',s%2)}const k=key(q,r);cells.set(k,{k,q,r,h,el:{type,rot:m6(rot)}});S.n++;return k};
+ const hasZ=()=>(inv.ziel||0)>=1||[...cells.values()].some(c=>c.el.type==='ziel');
+ const overOK=(k,hh)=>{const c=cells.get(k);if(c&&hh<c.h+3)return false;const[q,r]=kq(k),eb=ebOf(S,q,r);if(eb&&hh<eb.h)return false;return(over.get(k)||[]).every(x=>Math.abs(x-hh)>=3)};
+ const cellOK=(k,h)=>{const[q,r]=kq(k);if(h<baseH(S,q,r))return false;return(over.get(k)||[]).every(x=>x>=h+3)};
+ const addOver=(k,hh)=>{over.set(k,[...(over.get(k)||[]),hh])};
+ const midsFor=(q0,r0,side,g,h,d,avoid)=>{const[dq,dr]=DIRS[side],m=[],mh=[];for(let i=1;i<=g;i++){const mq=q0+dq*i,mr=r0+dr*i,mk=key(mq,mr),hh=h-d*i/(g+1);if(!inB(mq,mr)||!overOK(mk,hh)||(avoid&&avoid.has(mk)))return null;m.push(mk);mh.push(hh)}return{m,mh}};
+ const mergeAt=(q0,r0,h,side,g,boost,avoid,mode,flatOK)=>{const[dq,dr]=DIRS[side],tq=q0+dq*(g+1),tr=r0+dr*(g+1),tk=key(tq,tr),ex=cells.get(tk);if(!ex)return null;
+  const e=m6(side+3),x=m6(e+3);let cross=false;
+  if(ex.el.type==='trichter'&&m6(e-ex.el.rot)%2)return null;
+  if(mode==='cross'){if(ex.el.type!=='kreuzung'||!ports(ex.el).includes(e)||used.has(tk+'|'+e)||used.has(tk+'|'+x)||!inB(tq+DIRS[x][0],tr+DIRS[x][1]))return null;cross=true}
+  else if(!(ex.el.type==='ziel'||(ex.el.type==='trichter'&&ex.el.rot!==e))||used.has(tk+'|'+e))return null;
+  const d=h-ex.h;if(g===0?d!==0:(d<(boost?-UP:(flatOK?0:1))||d>MAXD[g]))return null;
+  const mm=midsFor(q0,r0,side,g,h,d,avoid);if(!mm)return null;
+  return{tk,e,x,cross,d,type:ex.el.type,h:ex.h,mids:mm.m,midsH:mm.mh,g}};
+ const commitMerge=(fromK,side,m,o)=>{if(m.g)take(GN[m.g]);m.mids.forEach((x,i)=>addOver(x,m.midsH[i]));used.add(m.tk+'|'+m.e);if(m.g)rails.push({a:fromK,sa:side,b:m.tk,sb:m.e,g:m.g});
+  if(m.cross){used.add(m.tk+'|'+m.x);S.open.unshift({k:m.tk,side:m.x,h:m.h,boost:false,len:(o?o.len:1)+1,mom:o?momAfter(o.mom,m.g,m.d,'kreuzung'):1,per:o?o.per:99})}};
+ const finish=o=>{
+  if(![...cells.values()].some(x=>x.el.type==='ziel'||x.el.type==='trichter'))return false;
+  const c0=cells.get(o.k),seen=new Set(),Q=[{q:c0.q,r:c0.r,k:o.k,side:o.side,h:o.h,boost:o.boost,mom:o.mom,path:[]}];
+  const occ=(p,k)=>p.some(s=>s.xk===k||s.mids.includes(k));
+  const shuf=a=>{for(let i=a.length-1;i>0;i--){const j=Math.floor(R()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a};
+  const fits=path=>{const need={kurve:0,kreuzung:0,gross:0,klein:0,kurz:0,mittel:0,lang:0};path.forEach(s=>{need[s.t]++;const sb=s.nh-baseH(S,s.xq,s.xr);need.gross+=Math.floor(sb/2);need.klein+=sb%2;if(s.g)need[GN[s.g]]++});return need};
+  let found=null;const depth=S.open.length>1||o.len>=o.per?5:3;
+  for(let qi=0;qi<Q.length&&qi<5000&&!found;qi++){
+   const n=Q[qi],need=fits(n.path),avoid=new Set();n.path.forEach(s=>{avoid.add(s.xk);s.mids.forEach(m=>avoid.add(m))});
+   for(const g of shuf([0,1,2,3])){if(g&&(inv[GN[g]]||0)<need[GN[g]]+1)continue;
+    const m=mergeAt(n.q,n.r,n.h,n.side,g,n.boost,avoid,undefined,true);if(m&&momAfter(n.mom,g,m.d,m.type)>=0){found={path:n.path,m,from:n.k,side:n.side};break}}
+   if(found)break;
+   if(n.path.length>=depth)continue;
+   for(const g of shuf([0,1,2,3])){if(g&&(inv[GN[g]]||0)<need[GN[g]]+1)continue;
+    const[dq,dr]=DIRS[n.side],xq=n.q+dq*(g+1),xr=n.r+dr*(g+1),xk=key(xq,xr);
+    if(!inB(xq,xr)||occd(xk)||occ(n.path,xk))continue;
+    const mn=g?(n.boost?-UP:0):0,mx=g?Math.min(MAXD[g],n.h):0,e=m6(n.side+3);
+    for(let d=mn;d<=mx;d++){const nh=n.h-d;if(nh<0||!cellOK(xk,nh))continue;const sb=nh-baseH(S,xq,xr);if(sb<0||(inv.gross||0)<need.gross+Math.floor(sb/2)+1||(inv.klein||0)<need.klein+sb%2)continue;
+     const mm=midsFor(n.q,n.r,n.side,g,n.h,d,avoid);if(!mm)continue;
+     const opts=[];if((inv.kurve||0)>need.kurve)opts.push(['kurve',e,m6(e+2)],['kurve',m6(e-2),m6(e-2)]);if((inv.kreuzung||0)>need.kreuzung)opts.push(['kreuzung',e,m6(e+3)]);
+     for(const[t,rot,x]of opts){const mo=momAfter(n.mom,g,d,t);if(mo<0)continue;const sk=xk+'|'+x+'|'+nh;if(seen.has(sk))continue;seen.add(sk);
+      Q.push({q:xq,r:xr,k:xk,side:x,h:nh,boost:false,mom:mo,path:[...n.path,{from:n.k,fs:n.side,xk,xq,xr,mids:mm.m,midsH:mm.mh,g,nh,rot,e,x,t}]})}}}
+  }
+  if(!found)return false;
+  found.path.forEach(s=>{if(s.g)take(GN[s.g]);s.mids.forEach((x,i)=>addOver(x,s.midsH[i]));place(s.xq,s.xr,s.nh,s.t,s.rot);used.add(s.xk+'|'+s.e);used.add(s.xk+'|'+s.x);if(s.g)rails.push({a:s.from,sa:s.fs,b:s.xk,sb:s.e,g:s.g})});
+  commitMerge(found.from,found.side,found.m,o);return true};
+ return{occd,take,can,place,hasZ,overOK,cellOK,addOver,midsFor,mergeAt,commitMerge,finish}}
+
+/* Mögliche nächste Schritte für das offene Bahnende, sortiert: wenig Gefälle (spart Höhe und Steine), Kanone zum Hochschießen, etwas Zufall */
+function genCands(R,S,target,balls){
+ const o=S.open[0],e=m6(o.side+3),cands=[],hasGoal=[...S.cells.values()].some(c=>c.el.type==='ziel'||c.el.type==='trichter'),mustEnd=S.n>=target||o.len>=o.per*1.5,endOK=mustEnd||o.len>=Math.max(2,o.per*.6)||(hasGoal&&o.len>=2&&o.len>=o.per*.3);
+ const stoneLeft=(S.inv.gross||0)*2+(S.inv.klein||0),hc=S.cells.get(o.k);
+ const goals=[...S.cells.values()].filter(c=>c.el.type==='ziel'||c.el.type==='trichter'),needGoal=goals.length>0&&(S.inv.ziel||0)<1,gd=(q,r)=>Math.min(...goals.map(z=>hexD(q,r,z.q,z.r))),gd0=needGoal?gd(hc.q,hc.r):0,pull=needGoal?(o.len>=o.per*.5?3:1):0;
+ for(const g of[0,1,2,3]){
+  if(g&&(S.inv[GN[g]]||0)<1)continue;
+  if(endOK)cands.push({kind:'merge',g,w:mustEnd?20:(hasGoal&&o.len>=o.per*.6?14:4)+R()*3});
+  if(!mustEnd)cands.push({kind:'cross',g,w:12+R()*3});
+  let drops=[0];
+  if(g){const mn=o.boost?-UP:0,mx=Math.min(MAXD[g],o.h);if(mx<mn)continue;drops=[];for(let d=mn;d<=mx;d++)drops.push(d)}
+  for(const d of drops){const nh=o.h-d;if(nh<0)continue;
+   const types=mustEnd?['ziel']:['kurve','kreuzung','kanone','trichter'].concat(balls>1?['weiche']:[]).concat(endOK?['ziel']:[]);
+   for(const type of types){
+    const opts=type==='kurve'?[[e,[m6(e+2)]],[m6(e-2),[m6(e-2)]]]:type==='kreuzung'?[[e,[m6(e+3)]]]:type==='kanone'?[[o.side,[o.side]]]:type==='trichter'?[[m6(e+2),[m6(e+2)]],[m6(e+4),[m6(e+4)]]]:type==='weiche'?[[o.side,[m6(o.side+1),m6(o.side+5)]]]:[[0,[]]];
+    for(const[rot,outs]of opts){
+     let w=10-Math.abs(d)*1.2+R()*4-(nh>stoneLeft/6?3:0)-nh*.15;
+     if(o.boost&&d<0)w+=3;
+     if(type==='kurve')w+=1.5;
+     if(g&&d===0&&o.mom<.45)w-=4;if(g&&d>=1&&o.mom<.5)w+=2;
+     if(type==='kanone')w+=o.h<=4?4:-1;
+     if(type==='trichter')w-=1;
+     if(type==='ziel')w+=mustEnd?20:-6;
+     if(g===0)w+=.5;
+     {const tq=hc.q+DIRS[o.side][0]*(g+1),tr=hc.r+DIRS[o.side][1]*(g+1),eb=ebOf(S,tq,tr);if(eb&&nh>=eb.h)w+=5;else if(S.ebenen.length&&!eb&&o.len<o.per*.6)w-=2}
+     if(pull&&outs.length){const tq=hc.q+DIRS[o.side][0]*(g+1),tr=hc.r+DIRS[o.side][1]*(g+1),x=outs[0];w+=(gd0-gd(tq+DIRS[x][0],tr+DIRS[x][1]))*pull}
+     cands.push({kind:'place',g,d,type,rot,outs,w})}}}}
+ if(needGoal&&gd0<=7&&o.len>=2)cands.push({kind:'finish',w:16});
+ if((mustEnd||endOK)&&hasGoal)cands.push({kind:'finish',w:mustEnd?5:(o.len>=o.per*.8?11:1)});
+ return cands.sort((a,b)=>b.w-a.w).slice(0,12)}
+
+function tryMove(R,S,cand){
+ const X=makeCtx(R,S),o=S.open[0],c=S.cells.get(o.k),e=m6(o.side+3);
+ if(cand.kind==='finish'){S.open.shift();return X.finish(o)}
+ if(cand.kind==='merge'||cand.kind==='cross'){const g=cand.g;if(g&&(S.inv[GN[g]]||0)<1)return false;const m=X.mergeAt(c.q,c.r,o.h,o.side,g,o.boost,null,cand.kind==='cross'?'cross':undefined,true);if(!m)return false;if(momAfter(o.mom,g,m.d,m.type)<0)return false;S.open.shift();X.commitMerge(o.k,o.side,m,o);return true}
+ const{g,d,type,rot,outs}=cand,[dq,dr]=DIRS[o.side],tq=c.q+dq*(g+1),tr=c.r+dr*(g+1),tk=key(tq,tr),nh=o.h-d;
+ if(!inB(tq,tr)||X.occd(tk)||nh<0||!X.cellOK(tk,nh))return false;
+ const mm=X.midsFor(c.q,c.r,o.side,g,o.h,d,null);if(!mm)return false;
+ if(!X.can(type,nh,tq,tr))return false;
+ if(type!=='ziel'&&!X.hasZ())return false;
+ const mo=momAfter(o.mom,g,d,type);if(mo<0)return false;
+ if(!outs.every(x=>{const qq=tq+DIRS[x][0],rr=tr+DIRS[x][1],kk=key(qq,rr);return inB(qq,rr)&&!mm.m.includes(kk)&&(!S.cells.has(kk)||['ziel','trichter','kreuzung'].includes(S.cells.get(kk).el.type))}))return false;
+ S.open.shift();
+ if(g)X.take(GN[g]);mm.m.forEach((x,i)=>X.addOver(x,mm.mh[i]));
+ X.place(tq,tr,nh,type,rot);S.used.add(tk+'|'+e);outs.forEach(x=>S.used.add(tk+'|'+x));
+ if(g)S.rails.push({a:o.k,sa:o.side,b:tk,sb:e,g});
+ const reset=type==='kanone'||type==='trichter';
+ outs.slice().reverse().forEach(x=>S.open.unshift({k:tk,side:x,h:type==='trichter'?0:nh,boost:type==='kanone',len:o.len+1,mom:type==='kanone'?1:type==='trichter'?TMOM:mo,per:o.per}));
+ return true}
+
+function quickEnd(R,S){
+ for(const g of[0,1,2,3]){const S2=clone(S);if(tryMove(R,S2,{kind:'merge',g})&&!S2.open.length)return S2}
+ if((S.inv.ziel||0)<1)return null;
+ const o=S.open[0];
+ for(const g of[0,1,2,3]){if(g&&(S.inv[GN[g]]||0)<1)continue;
+  const ds=g?[1,0,2,3,-2,-4].filter(d=>d<=Math.min(MAXD[g],o.h)&&d>=(o.boost?-UP:0)):[0];
+  for(const d of ds){const S2=clone(S);if(tryMove(R,S2,{kind:'place',g,d,type:'ziel',rot:0,outs:[]})&&!S2.open.length)return S2}}
+ return null}
+
+/* Tiefensuche mit Zurückgehen: läuft in eine Sackgasse, geht sie Schritte zurück und probiert die nächste Möglichkeit */
+function dfsBuild(R,target,H,nS,deadline){
+ const S0=mkState(),X=makeCtx(R,S0),perS=Math.max(3,Math.ceil(target/nS)),balls=num('nb',1,1,6);
+ const ri=(a,b)=>a+Math.floor(R()*(b-a+1));
+ let ns=0;
+ for(let si=0;si<nS;si++){const h0=si?Math.max(3,H-ri(0,3)):H;let ok=false;
+  for(let t=0;t<80&&!ok;t++){const[q,r]=off2ax(ri(0,COLS-1),ri(0,ROWS-1)),k=key(q,r);
+   const st=(S0.inv.start3||0)>=1&&((S0.inv.start||0)<1||R()<.6)?'start3':'start';
+   if(X.occd(k)||!X.cellOK(k,h0)||!X.can(st,h0,q,r))continue;
+   const s=ri(0,5),outs=st==='start3'?[s,m6(s+2),m6(s+4)]:[s];
+   if(!outs.every(x=>[1,2].every(i=>{const qq=q+DIRS[x][0]*i,rr=r+DIRS[x][1]*i;return inB(qq,rr)&&!X.occd(key(qq,rr))})))continue;
+   X.place(q,r,h0,st,s);const per=st==='start3'?Math.max(2,Math.ceil(perS/3)):perS;
+   outs.forEach(x=>{S0.used.add(k+'|'+x);S0.open.push({k,side:x,h:h0,boost:false,len:1,mom:SMOM,per})});ok=true}
+  if(!ok)break;ns++}
+ if(!ns)return null;
+ const nE=Math.min(S0.inv.ebene||0,num('neb',1,0,4)),st0=[...S0.cells.values()];
+ for(let ei=0;ei<nE;ei++){const near=ei<st0.length?st0[ei]:null;
+  for(let t=0;t<60;t++){let q,r,He;
+   if(near&&t<40){const nb=[[0,0],...DIRS][ri(0,6)];q=near.q+nb[0];r=near.r+nb[1];He=Math.max(2,2*Math.floor(near.h/4)+2*ri(-1,0))}
+   else{[q,r]=off2ax(ri(2,COLS-3),ri(2,ROWS-3));He=Math.max(2,H-2*ri(1,3))}
+   const e={q,r,k:key(q,r),h:He};
+   if(!ebCells(e).every(([a,b])=>inB(a,b))||S0.ebenen.some(f=>hexD(q,r,f.q,f.r)<=4))continue;
+   if(ePillars(e).some(p=>S0.cells.has(p.k))||[...S0.cells.values()].some(c=>hexD(c.q,c.r,q,r)<=2&&c.h<He))continue;
+   if((S0.inv.gross||0)<3*Math.floor(He/2)+4||(S0.inv.klein||0)<3*(He%2))continue;
+   S0.ebenen=[...S0.ebenen,e];X.take('ebene');X.take('gross',3*Math.floor(He/2));X.take('klein',3*(He%2));ePillars(e).forEach(p=>S0.pil.set(p.k,p));break}}
+ let best=null,nodes=0;const stack=[{S:S0,c:null,i:0}],maxN=S0.open.length>1?2500:30000;
+ const rec=S=>{if(!best||S.n>best.n){const used=S.ebenen.filter(e=>[...S.cells.values()].filter(c=>hexD(c.q,c.r,e.q,e.r)<=2&&c.h>=e.h).length>=2);best={cells:S.cells,rails:S.rails,n:S.n,ns,ebenen:used}}};
+ while(stack.length&&nodes<maxN&&performance.now()<deadline){
+  const top=stack[stack.length-1],S=top.S;
+  if(!S.open.length){rec(S);if(S.n>=target)break;stack.pop();continue}
+  if(!top.c){top.c=genCands(R,S,target,balls);top.i=0;
+   if(S.open.length===1&&S.n>=3&&(!best||S.n>=best.n)){const Z=quickEnd(R,S);if(Z)rec(Z)}}
+  if(top.i>=top.c.length){stack.pop();continue}
+  const S2=clone(S);nodes++;
+  if(tryMove(R,S2,top.c[top.i++]))stack.push({S:S2,c:null,i:0});
+ }
+ return best}
+
+function generate(seed,target,lvl,nS,budget=2500){
+ const R=rng(seed),want=Math.min(nS,Math.max(1,(INV.start||0)+(INV.start3||0))),per=num('nb',1,1,6),gap=num('gap',1,.2,5);
+ let best=null,bs=-1e9;const t0=performance.now(),wantX=(INV.kreuzung||0)>0&&(want>1||(INV.start3||0)>0);
+ for(let H=lvl*2;H>=2&&performance.now()-t0<budget&&!(best&&best.good&&best.n>=target*.9);H-=2){const tH=performance.now();
+  for(let a=0;a<40&&performance.now()-tH<Math.max(300,budget/4)&&performance.now()-t0<budget;a++){
+   const L=dfsBuild(R,target,H,want,Math.min(performance.now()+Math.min(400,budget/5),t0+budget));if(!L)continue;
+   const sim=simulate(L,per,gap),okb=sim.balls.filter(b=>b.ok).length;
+   const shared=[...L.cells.values()].filter(c=>c.el.type==='kreuzung'&&sim.balls.filter(b=>b.order.includes(c.k)).length>1).length;
+   const onE=[...L.cells.values()].filter(c=>{const e=ebOf(L,c.q,c.r);return e&&c.h>=e.h}).length,stones=Object.entries(usage(L)).reduce((a,[k,v])=>a+(k==='gross'||k==='klein'?v:0),0);
+   const sc=L.ns*1000-sim.meets.length*300-(sim.balls.length-okb)*500-Math.abs(target-L.n)*10+H*.5+shared*150+onE*6-stones*.5;
+   L.H=H;L.good=L.ns===want&&!sim.meets.length&&okb===sim.balls.length;
+   if(sc>bs){bs=sc;best=L}
+   if(L.good&&L.n>=target*.9&&(shared||!wantX||performance.now()-t0>budget*.4))break}}
+ if(!best&&want>1&&performance.now()-t0<budget*1.5)return generate(seed+1,target,lvl,want-1,budget*.6);
+ return best||{cells:new Map(),rails:[],n:0,ns:0,ebenen:[]}}
+
+let SEED=Math.floor(Math.random()*1e6),LAY,ISS=[],SIM={balls:[],visited:new Set(),meets:[],order:[]},SEL=null,anim=0,STEPS=[],SI=0;
+const num=(id,d,lo,hi)=>Math.max(lo,Math.min(hi,+$(id).value||d));
+
+function recompute(keepStep){
+ cancelAnimationFrame(anim);$('clock').textContent='';
+ ISS=check(LAY);
+ SIM=simulate(LAY,num('nb',1,1,6),num('gap',1,.2,5));
+ SIM.meets.forEach(m=>ISS.push({lvl:'warn',msg:m.msg,keys:[m.k]}));
+ for(const c of LAY.cells.values())if(!SIM.visited.has(c.k)&&SIM.balls.length)ISS.push({lvl:'warn',msg:LABEL[c.el.type]+' in '+labc(c)+' wird von keiner Kugel erreicht',keys:[c.k]});
+ buildSteps();if(!keepStep)SI=0;SI=Math.min(SI,STEPS.length-1);
+ renderAll()}
+
+function shadeL(h){return Math.max(38,94-h*3.6)}
+function shade(h){return'hsl(0 0% '+shadeL(h)+'%)'}
+const ptsStr=a=>a.map(p=>f1(p[0])+','+f1(p[1])).join(' ');
+
+function renderBoard(){
+ const svg=$('svg');svg.setAttribute('viewBox','0 0 '+BW.toFixed(0)+' '+BH.toFixed(0));
+ const bad=new Set(),badR=new Set();
+ ISS.forEach(i=>{if(i.lvl==='err'){(i.keys||[]).forEach(k=>bad.add(k));(i.rails||[]).forEach(r=>badR.add(r))}});
+ SIM.balls.forEach(b=>{if(!b.ok&&b.at)bad.add(b.at)});
+ let s='',g='';
+ const PL=pillars(LAY);
+ for(let w=0;w<ROWS;w++)for(let c=0;c<COLS;c++){const[q,r]=off2ax(c,w),k=key(q,r),cell=LAY.cells.get(k),pl=!cell&&PL.get(k),[x,y]=px(q,r);
+  if(pl){s+='<polygon class="hx on'+(SEL===k?' sel':'')+'" data-k="'+k+'" points="'+ptsStr(corners(x,y))+'" style="fill:'+shade(pl.h)+';stroke-dasharray:3 2"/><text class="ht" style="fill:'+(shadeL(pl.h)<60?'#fff':'#111')+'" x="'+f1(x)+'" y="'+f1(y-2)+'">Säule</text><text class="ht" style="fill:'+(shadeL(pl.h)<60?'#fff':'#111')+'" x="'+f1(x)+'" y="'+f1(y+9)+'">'+fmt(pl.h)+'</text>';continue}
+  s+='<polygon class="hx'+(cell?' on':'')+(bad.has(k)?' bad':'')+(SEL===k?' sel':'')+'" data-k="'+k+'" points="'+ptsStr(corners(x,y))+'"'+(cell?' style="fill:'+shade(cell.h)+'"':'')+'/>';
+  if(!cell)s+='<text class="cl" x="'+f1(x)+'" y="'+f1(y+3)+'">'+lab(q,r)+'</text>';
+  else{
+   const t=cell.el.type;
+   if(t==='ziel'||t==='trichter')g+='<circle cx="'+f1(x)+'" cy="'+f1(y)+'" r="15" fill="none" stroke="'+COL[t]+'" stroke-width="'+(t==='ziel'?3:2)+'"/>';
+   (t==='ziel'?[]:t==='trichter'?[cell.el.rot]:ports(cell.el)).forEach(p=>{const e=edge(cell,p,.92);g+='<line class="port" style="stroke:'+COL[t]+'" x1="'+f1(x)+'" y1="'+f1(y)+'" x2="'+f1(e.x)+'" y2="'+f1(e.y)+'"/>'});
+   g+='<circle class="ec" style="fill:'+COL[t]+';stroke:#fff" cx="'+f1(x)+'" cy="'+f1(y)+'" r="9"/><text class="et" style="fill:#fff" x="'+f1(x)+'" y="'+f1(y+4)+'">'+LET[t]+'</text>';
+   g+='<text class="ht" style="fill:'+(shadeL(cell.h)<60?'#fff':'#111')+'" x="'+f1(x)+'" y="'+f1(y-S*.55)+'">'+fmt(cell.h)+'</text>';
+  }}
+ let rl='';
+ LAY.rails.forEach((R,i)=>{const A=LAY.cells.get(R.a),B=LAY.cells.get(R.b);if(!A||!B)return;const p=edge(A,R.sa),q=edge(B,R.sb);
+  rl+='<line class="rail'+(badR.has(i)?' bad':'')+'" x1="'+f1(p.x)+'" y1="'+f1(p.y)+'" x2="'+f1(q.x)+'" y2="'+f1(q.y)+'"/><text class="rl" x="'+f1((p.x+q.x)/2)+'" y="'+f1((p.y+q.y)/2+3)+'">'+GN[R.g][0].toUpperCase()+'</text>'});
+ const eo=(LAY.ebenen||[]).map(e=>ebCells(e).map(([q,r])=>{const[x,y]=px(q,r);return'<polygon points="'+ptsStr(corners(x,y))+'" fill="rgba(100,160,255,.18)" stroke="rgba(60,120,200,.55)" pointer-events="none"/>'}).join('')).join('');
+ svg.innerHTML=s+eo+rl+g+'<g id="bls"></g>'}
+
+function renderSide(){
+ const nb=SIM.balls,ok=nb.filter(b=>b.ok).length,errs=ISS.filter(i=>i.lvl==='err').length,hits=SIM.meets.length;
+ const v=$('verdict');
+ if(!LAY.cells.size){v.className='verdict bad';v.textContent='Mit diesem Bestand ließ sich keine Bahn erzeugen. '+DIAG.join(' ')}
+ else if(nb.length&&ok===nb.length&&!errs&&!hits){v.className='verdict ok';v.textContent='Bahn funktioniert: '+ok+' von '+nb.length+' Kugeln im Ziel'}
+ else{v.className='verdict bad';v.textContent=(nb.length?ok+' von '+nb.length+' Kugeln im Ziel':'Bahn nicht startklar')+(errs?' · '+errs+' Fehler':'')+(hits?' · '+hits+' Zusammenstoß'+(hits>1?'e':''):'')}
+ const multi=startsOf(LAY).length>1;
+ $('balls').innerHTML=nb.length?nb.map(b=>'<li class="'+(b.ok?'ok':'no')+'"><b style="color:'+BCOL[(b.id-1)%BCOL.length]+'">Kugel '+b.id+'</b> <span class="hint">'+(multi?'Start '+(b.si+1)+', ':'')+'ab '+secs(b.t0)+(b.dir!=null?', Richtung '+DN[b.dir]:'')+'</span><br>'+b.msg+(b.ok?' nach '+secs(b.times[b.times.length-1]):'')+'</li>').join(''):'<li class="no">Keine Simulation möglich – mindestens ein Start nötig.</li>';
+ $('iss').innerHTML=ISS.length?ISS.map(i=>'<li class="'+(i.lvl==='warn'?'warn':'')+'">'+i.msg+'</li>').join(''):'<li class="okk">Keine Fehler: Anschlüsse, Gefälle, Abstände, Zeitablauf und Teilebestand passen.</li>';
+ const p=$('prof'),b=nb[0],W=300,Hh=120;p.setAttribute('viewBox','0 0 '+W+' '+Hh);p.setAttribute('preserveAspectRatio','none');
+ if(!b){p.innerHTML='';return}
+ const ord=b.order.map(k=>LAY.cells.get(k).h),mx=Math.max(2,...ord);
+ const X=i=>10+i*(W-20)/Math.max(1,ord.length-1),Y=h=>Hh-14-h/mx*(Hh-28);
+ p.innerHTML='<line x1="0" x2="'+W+'" y1="'+Y(0)+'" y2="'+Y(0)+'" stroke="currentColor" stroke-opacity=".25"/><polyline points="'+ord.map((h,i)=>f1(X(i))+','+f1(Y(h))).join(' ')+'" fill="none" stroke="#e4002b" stroke-width="2.5" vector-effect="non-scaling-stroke"/>'+ord.map((h,i)=>'<circle cx="'+f1(X(i))+'" cy="'+f1(Y(h))+'" r="3" fill="currentColor"/>').join('')+'<text x="4" y="12" font-size="10" fill="currentColor">'+fmt(mx)+' Ebenen</text>'}
+
+function renderEdit(){
+ const ed=$('edit');
+ if(!SEL){ed.innerHTML='<b>Bearbeiten</b><p class="hint">Tippe ein Feld an, um Höhe, Drehung oder Element zu ändern. Prüfung und Bauanleitung laufen sofort neu.</p>';return}
+ const c=LAY.cells.get(SEL),[q,r]=SEL.split(',').map(Number);
+ ed.innerHTML='<b>Feld '+lab(q,r)+'</b>'+(c?' · '+LABEL[c.el.type]+', Höhe '+fmt(c.h)+' Ebenen, Öffnungen '+ports(c.el).map(p=>DN[p]).join(' · '):' · leer')+
+ '<div class="ctl"><select id="etype" aria-label="Element"><option value="">– leer –</option>'+TYPES.map(t=>'<option value="'+t+'"'+(c&&c.el.type===t?' selected':'')+'>'+LABEL[t]+'</option>').join('')+'</select>'+
+ (c?'<button id="hdn">Höhe −½</button><button id="hup">Höhe +½</button><button id="rot">Drehen</button>':'')+'<button id="desel">Fertig</button></div>'}
+
+/* Grafische Bauanleitung */
+function buildOrder(){const o=SIM.order.filter(k=>LAY.cells.has(k));for(const k of LAY.cells.keys())if(!o.includes(k))o.push(k);return o}
+function orient(c){const t=c.el.type;if(t==='ziel')return'';if(t==='trichter')return', Kugel fällt in den Fänger darunter, der nach '+DN[c.el.rot]+' ausgibt';if(t==='start')return', Ausgang nach '+DN[c.el.rot];if(t==='start3')return', Ausgänge nach '+ports(c.el).map(p=>DN[p]).join(', ');if(t==='weiche')return', Eingang von '+DN[m6(c.el.rot+3)]+', Ausgänge '+DN[m6(c.el.rot+1)]+' und '+DN[m6(c.el.rot+5)];if(t==='kanone')return', schießt nach '+DN[c.el.rot];return', Öffnungen '+ports(c.el).map(p=>DN[p]).join(' und ')}
+function buildSteps(){
+ STEPS=[];if(!LAY.cells.size)return;
+ const EB=LAY.ebenen||[],ground=[...LAY.cells.values()].filter(c=>!ebOf(LAY,c.q,c.r)&&!isT(c)),PL=pillars(LAY);
+ let gg=0,gk=0;ground.forEach(c=>{gg+=Math.floor(c.h/2);gk+=c.h%2});PL.forEach(p=>{gg+=Math.floor(p.h/2);gk+=p.h%2});
+ STEPS.push({lab:'Türme stellen',cap:'<b>Türme stellen.</b> '+gg+' große und '+gk+' kleine Höhensteine auf die Felder verteilen, je Feld wie beschriftet (G = groß, K = klein)'+(PL.size?', dazu die Säulen für '+(EB.length>1?'die Ebenen':'die Ebene'):'')+'.',built:new Set(),shown:new Set(),eb:new Set(),towers:true});
+ const built=new Set(),shown=new Set(),eb=new Set();
+ EB.forEach((e,i)=>{eb.add(i);STEPS.push({lab:'Ebene um '+lab(e.q,e.r),cap:'<b>Ebene auflegen:</b> mittig über '+lab(e.q,e.r)+' auf die Säulen in '+ePillars(e).map(p=>lab(p.q,p.r)).join(', ')+' ('+fmt(e.h)+' Ebenen hoch). Sie deckt 19 Felder ab.',built:new Set(),shown:new Set(),eb:new Set(eb),newE:i})});
+ buildOrder().forEach(k=>{const c=LAY.cells.get(k);built.add(k);const nr=[];
+  LAY.rails.forEach((R,ri)=>{if(!shown.has(ri)&&built.has(R.a)&&built.has(R.b)){shown.add(ri);nr.push(ri)}});
+  const e=ebOf(LAY,c.q,c.r),s=e?c.h-e.h:0,st=s>0?[Math.floor(s/2)?Math.floor(s/2)+' großen':'',s%2?'1 kleinen':''].filter(Boolean).join(' und ')+' Höhenstein'+(s>2?'en':''):'';
+  let cap='<b>'+LABEL[c.el.type]+' auf '+labc(c)+'</b> setzen ('+fmt(c.h)+' Ebenen'+orient(c)+')'+(e&&!isT(c)?(s>0?', auf der Ebene mit '+st+' darunter':', direkt auf die Ebene'):'')+'.';
+  if(isT(c))cap='<b>Trichter auf '+labc(c)+'</b> direkt in die Ebene setzen; darunter den Fänger auf die Platte stellen, Ausgang nach '+DN[c.el.rot]+'.';
+  nr.forEach(ri=>{const R=LAY.rails[ri],A=LAY.cells.get(R.a),B=LAY.cells.get(R.b);cap+=' Schiene '+GN[R.g]+' von '+labc(A)+' nach '+labc(B)+' einhängen.'});
+  STEPS.push({lab:LABEL[c.el.type]+' auf '+labc(c),cap,built:new Set(built),shown:new Set(shown),eb:new Set(eb),newK:k,newR:new Set(nr)})});
+ STEPS.push({lab:'Fertig',cap:'<b>Fertig.</b> '+LAY.cells.size+' Elemente, '+LAY.rails.length+' Schienen'+(EB.length?' und '+EB.length+' Ebene'+(EB.length>1?'n':''):'')+' verbaut. Oben „Kugeln starten“ zeigt, wie die Bahn läuft.',built:new Set(LAY.cells.keys()),shown:new Set(LAY.rails.map((_,i)=>i)),eb:new Set(EB.map((_,i)=>i)),newR:new Set()});
+}
+
+const COL={start:'#2e9e4f',start3:'#2e9e4f',kurve:'#f2a900',kreuzung:'#1f7fd6',weiche:'#8e44ad',kanone:'#d6452b',trichter:'#13a3b5',ziel:'#3a3a3a',saeule:'#9a9a9a'};
+let ROT=0;
+function isoSVG(st){
+ const HU=6.5,YS=.6,maxH=Math.max(2,...[...LAY.cells.values()].map(c=>c.h)),off=maxH*HU+26,cx0=BW/2,cy0=BH/2,a=ROT*Math.PI/180,ca=Math.cos(a),sa=Math.sin(a);
+ const T=(x,y)=>[cx0+(x-cx0)*ca-(y-cy0)*sa,cy0+(x-cx0)*sa+(y-cy0)*ca];
+ const P=(x,y,h)=>{const[X,Y]=T(x,y);return[X,Y*YS+off-h*HU]};
+ const E=(c,p,f,h)=>{const e=edge(c,p,f);return P(e.x,e.y,h)};
+ let s='';const pts=[];
+ for(let w=0;w<ROWS;w++)for(let c=0;c<COLS;c++){const[q,r]=off2ax(c,w),[x,y]=px(q,r);
+  if(!LAY.cells.has(key(q,r)))s+='<polygon class="iso-pl" points="'+ptsStr(corners(x,y).map(p=>P(p[0],p[1],0)))+'"/>'}
+ const PL=pillars(LAY),EB=LAY.ebenen||[],ebi=c=>{const e=ebOf(LAY,c.q,c.r);return e?EB.indexOf(e):-1};
+ const items=[...[...PL.values()].map(p=>({...p,pil:true,el:{type:'saeule',rot:0},base:0})),...[...LAY.cells.values()].map(c=>{const ix=ebi(c);return{...c,base:ix>=0&&!isT(c)?EB[ix].h:0,ix}})];
+ items.forEach(c=>{const[x,y]=px(c.q,c.r);c._d=T(x,y)[1]+(c.pil?-.01:0)});
+ const up=c=>!c.pil&&c.ix>=0&&!isT(c),lower=items.filter(c=>!up(c)).sort((a,b)=>a._d-b._d),upper=items.filter(up).sort((a,b)=>a._d-b._d);
+ const groove=(d,col,isNew)=>'<path d="'+d+'" fill="none" stroke="'+(isNew?'#e4002b':'#3b3b3b')+'" stroke-width="7" stroke-linecap="round"/><path d="'+d+'" fill="none" stroke="'+col+'" stroke-width="3" stroke-linecap="round" stroke-opacity=".9"/>';
+ const M=p=>'M'+f1(p[0])+' '+f1(p[1]),Lp=p=>'L'+f1(p[0])+' '+f1(p[1]);
+ const ball=(p,r=3.2)=>'<circle cx="'+f1(p[0])+'" cy="'+f1(p[1])+'" r="'+r+'" fill="#d9dde2" stroke="#555" stroke-width=".8"/>';
+ function art(c,isNew){const t=c.el.type,h=c.h,r=c.el.rot,col=COL[t],[cx,cy]=P(...px(c.q,c.r),h),C=[cx,cy];let o='';
+  if(t==='kurve'){const a=E(c,r,.95,h),b=E(c,m6(r+2),.95,h);o+=groove(M(a)+'Q'+f1(cx)+' '+f1(cy)+' '+f1(b[0])+' '+f1(b[1]),col,isNew)}
+  else if(t==='kreuzung'){[[r,m6(r+3)],[m6(r+1),m6(r+4)]].forEach(([p,q])=>{o+=groove(M(E(c,p,.95,h))+Lp(E(c,q,.95,h)),col,isNew)})}
+  else if(t==='weiche'){const i=E(c,m6(r+3),.95,h),a=E(c,m6(r+1),.95,h),b=E(c,m6(r+5),.95,h);o+=groove(M(i)+Lp(C)+'Q'+f1(cx)+' '+f1(cy)+' '+f1(a[0])+' '+f1(a[1]),col,isNew)+groove(M(C)+Lp(b),col,isNew);o+='<polygon points="'+ptsStr([C,E(c,m6(r+1),.35,h),E(c,r,.3,h)])+'" fill="'+col+'" stroke="#222" stroke-width=".8"/>'}
+  else if(t==='kanone'){const a=E(c,m6(r+3),.95,h),b=E(c,r,.95,h);o+=groove(M(a)+Lp(b),col,isNew);const m1=E(c,m6(r+3),.15,h),m2=E(c,r,.25,h);o+='<line x1="'+f1(m1[0])+'" y1="'+f1(m1[1])+'" x2="'+f1(m2[0])+'" y2="'+f1(m2[1])+'" stroke="'+col+'" stroke-width="9" stroke-linecap="butt"/>'+ball(E(c,r,.45,h))+ball(E(c,r,.65,h))}
+  else if(t==='start'||t==='start3'){ports(c.el).forEach(p=>{o+=groove(M(C)+Lp(E(c,p,.95,h)),col,isNew)});const top=P(...px(c.q,c.r),h+2.2);o+='<polygon points="'+ptsStr([[cx-7,cy],[cx+7,cy],[top[0]+4,top[1]],[top[0]-4,top[1]]])+'" fill="'+col+'" stroke="#1d5f31" stroke-width="1"/>';ports(c.el).forEach(p=>{o+=ball(E(c,p,.35,h))})}
+  else if(t==='ziel'){o+='<ellipse cx="'+f1(cx)+'" cy="'+f1(cy)+'" rx="15" ry="9" fill="#f4f4f4" stroke="'+(isNew?'#e4002b':'#222')+'" stroke-width="2.5"/><ellipse cx="'+f1(cx)+'" cy="'+f1(cy)+'" rx="9" ry="5.4" fill="none" stroke="#222" stroke-width="1.5"/><ellipse cx="'+f1(cx)+'" cy="'+f1(cy)+'" rx="3.5" ry="2.1" fill="#222"/>'}
+  else if(t==='trichter'){[17,12,7].forEach((rr,i)=>{o+='<ellipse cx="'+f1(cx)+'" cy="'+f1(cy+i*1.2)+'" rx="'+rr+'" ry="'+f1(rr*.6)+'" fill="'+(i?'none':'rgba(19,163,181,.25)')+'" stroke="'+(i?col:(isNew?'#e4002b':col))+'" stroke-width="'+(i?1.5:2.5)+'"/>'});o+='<ellipse cx="'+f1(cx)+'" cy="'+f1(cy+3)+'" rx="3" ry="1.8" fill="#111"/>';o+=groove(M(E(c,r,.55,0))+Lp(E(c,r,.95,0)),col,isNew)}
+  return o}
+ const draw=c=>{
+  const[x,y]=px(c.q,c.r),co=corners(x,y),top=co.map(p=>P(p[0],p[1],c.h)),bot=co.map(p=>P(p[0],p[1],c.base)),ctr=T(x,y);
+  const isNew=st.newK===c.k,isBuilt=st.built.has(c.k),L=shadeL(c.h),t=c.el.type,shown=isBuilt&&!st.towers&&!c.pil;
+  if(up(c)&&!st.eb.has(c.ix))return;
+  if(isT(c)){if(!shown)return;const[bx,by]=P(x,y,0),[tx,ty]=P(x,y,c.h);s+='<line x1="'+f1(bx)+'" y1="'+f1(by)+'" x2="'+f1(tx)+'" y2="'+f1(ty)+'" stroke="#e4002b" stroke-width="1.5" stroke-dasharray="2 4"/><ellipse cx="'+f1(bx)+'" cy="'+f1(by)+'" rx="11" ry="6.5" fill="#bfeaf0" stroke="'+COL.trichter+'" stroke-width="1.5"/><text class="iso-t" x="'+f1(bx)+'" y="'+f1(by+3.5)+'">F</text>';s+=art(c,isNew);return}
+  const faces=[0,1,2,3,4,5].map(i=>{const j=(i+1)%6,m=T((co[i][0]+co[j][0])/2,(co[i][1]+co[j][1])/2);return{i,j,dy:m[1]-ctr[1],dx:m[0]-ctr[0]}}).filter(f=>f.dy>.5).sort((a,b)=>a.dy-b.dy);
+  if(c.h>c.base)faces.forEach(f=>{s+='<polygon points="'+ptsStr([top[f.i],top[f.j],bot[f.j],bot[f.i]])+'" fill="hsl(0 0% '+(L-8-f.dx/S*8-6)+'%)" stroke="rgba(0,0,0,.45)" stroke-width="1"/>';for(let lv=c.base+2;lv<c.h;lv+=2){const a=[co[f.i],co[f.j]].map(p=>P(p[0],p[1],lv));s+='<polyline class="iso-l" points="'+ptsStr(a)+'"/>'}});
+  const tint=shown?'color-mix(in srgb,'+COL[t]+' 22%,#fff)':'hsl(0 0% '+Math.min(97,L+4)+'%)';
+  if(c.h>c.base||shown)s+='<polygon points="'+ptsStr(top)+'" fill="'+tint+'" stroke="'+(isNew?'#e4002b':'rgba(0,0,0,.55)')+'" stroke-width="'+(isNew?3:1)+'"/>';
+  const[cx,cy]=P(x,y,c.h),sh=c.h-c.base,g=Math.floor(sh/2),k=sh%2,stones=[g?g+'G':'',k?k+'K':''].filter(Boolean).join('+');
+  if(c.pil)s+='<text class="iso-t" x="'+f1(cx)+'" y="'+f1(cy+3.5)+'">'+(st.towers?stones:'Säule')+'</text>';
+  else if(!shown)s+='<text class="iso-t" x="'+f1(cx)+'" y="'+f1(cy+3.5)+'">'+(stones||(c.base?'Ebene':'Platte'))+'</text>';
+  else s+=art(c,isNew);
+  if(!c.base){const lp=P(x,y,0);s+='<text class="iso-lab" x="'+f1(lp[0])+'" y="'+f1(lp[1]+S*.6+9)+'">'+lab(c.q,c.r)+'</text>'}
+  pts.push(P(x,y,0),P(x,y,c.h))};
+ lower.forEach(draw);
+ EB.forEach((e,i)=>{if(!st.eb.has(i))return;const nw=st.newE===i;ebCells(e).forEach(([q,r])=>{const[x,y]=px(q,r);s+='<polygon points="'+ptsStr(corners(x,y).map(p=>P(p[0],p[1],e.h)))+'" fill="rgba(140,190,255,.32)" stroke="'+(nw?'#e4002b':'rgba(60,120,200,.55)')+'" stroke-width="'+(nw?1.6:1)+'"/>';pts.push(P(x,y,e.h),P(x,y,0))})});
+ upper.forEach(draw);
+ LAY.rails.forEach((R,i)=>{if(!st.shown.has(i))return;const A=LAY.cells.get(R.a),B=LAY.cells.get(R.b);if(!A||!B)return;
+  const p=edge(A,R.sa),q=edge(B,R.sb),[x1,y1]=P(p.x,p.y,endH(A,R.sa)),[x2,y2]=P(q.x,q.y,endH(B,R.sb));
+  s+='<line class="iso-r'+(st.newR&&st.newR.has(i)?' new':'')+'" x1="'+f1(x1)+'" y1="'+f1(y1)+'" x2="'+f1(x2)+'" y2="'+f1(y2)+'"/>'});
+ if(!pts.length)return{s,vb:'0 0 100 100'};
+ const x0=Math.min(...pts.map(p=>p[0]))-S*1.6,x1=Math.max(...pts.map(p=>p[0]))+S*1.6,y0=Math.min(...pts.map(p=>p[1]))-S*1.2-18,y1=Math.max(...pts.map(p=>p[1]))+S+14;
+ const n0=P(cx0,cy0,0),n1=P(cx0,cy0-40,0),nd=Math.atan2(n1[1]-n0[1],n1[0]-n0[0]),ncx=x0+22,ncy=y0+22;
+ s='<g transform="translate('+f1(ncx)+' '+f1(ncy)+')"><circle r="15" fill="none" stroke="currentColor" stroke-opacity=".3"/><line x1="0" y1="0" x2="'+f1(Math.cos(nd)*12)+'" y2="'+f1(Math.sin(nd)*12*1.6)+'" stroke="#e4002b" stroke-width="2.5"/><text x="'+f1(Math.cos(nd)*12*1.0)+'" y="'+f1(Math.sin(nd)*12*1.6-4)+'" font-size="11" font-weight="800" text-anchor="middle" fill="currentColor">N</text></g>'+s;
+ return{s,vb:f1(x0)+' '+f1(y0)+' '+f1(x1-x0)+' '+f1(y1-y0)}}
+
+function topSVG(st){
+ const PL=pillars(LAY),items=[...LAY.cells.values(),...[...PL.values()].filter(p=>!LAY.cells.has(p.k)).map(p=>({...p,pil:true}))];
+ if(!items.length)return{s:'',vb:'0 0 10 10'};
+ let s='',g='';const xs=[],ys=[];
+ items.forEach(c=>{const[x,y]=px(c.q,c.r);xs.push(x);ys.push(y)});
+ const x0=Math.min(...xs)-S*1.3,x1=Math.max(...xs)+S*1.3,y0=Math.min(...ys)-S*1.3,y1=Math.max(...ys)+S*1.3;
+ for(let w=0;w<ROWS;w++)for(let c=0;c<COLS;c++){const[q,r]=off2ax(c,w),[x,y]=px(q,r);if(x<x0-S||x>x1+S||y<y0-S||y>y1+S)continue;if(!LAY.cells.has(key(q,r))&&!PL.has(key(q,r)))s+='<polygon class="hx" points="'+ptsStr(corners(x,y))+'"/><text class="cl" x="'+f1(x)+'" y="'+f1(y+3)+'">'+lab(q,r)+'</text>'}
+ const EB=LAY.ebenen||[];EB.forEach((e,i)=>{if(!st.eb.has(i))return;ebCells(e).forEach(([q,r])=>{const[x,y]=px(q,r);s+='<polygon points="'+ptsStr(corners(x,y))+'" fill="rgba(100,160,255,.22)" stroke="'+(st.newE===i?'#e4002b':'rgba(60,120,200,.6)')+'"/>'})});
+ items.forEach(c=>{const ee=!c.pil&&ebOf(LAY,c.q,c.r),ix=ee?EB.indexOf(ee):-1;if(ix>=0&&!isT(c)&&!st.eb.has(ix))return;const[x,y]=px(c.q,c.r),isNew=st.newK===c.k,built=st.built.has(c.k)&&!st.towers&&!c.pil,sh=c.h-(ix>=0&&!isT(c)?ee.h:0),gg=Math.floor(sh/2),k=sh%2,stones=[gg?gg+'G':'',k?k+'K':''].filter(Boolean).join('+');
+  s+='<polygon class="hx on" points="'+ptsStr(corners(x,y))+'" style="fill:'+(built?'color-mix(in srgb,'+COL[c.el.type]+' 22%,#fff)':shade(c.h))+(isNew?';stroke:#e4002b;stroke-width:3.5':'')+(c.pil?';stroke-dasharray:3 2':'')+'"/>';
+  const tc=built||shadeL(c.h)>=60?'#111':'#fff';
+  if(c.pil){g+='<text class="ht" style="fill:'+tc+'" x="'+f1(x)+'" y="'+f1(y+3)+'">'+(st.towers?stones:'Säule')+'</text>';return}
+  if(!built){g+='<text class="ht" style="fill:'+tc+'" x="'+f1(x)+'" y="'+f1(y+3)+'">'+(isT(c)?'frei':stones||(ix>=0?'Ebene':'Platte'))+'</text>';return}
+  const t=c.el.type;
+  if(t==='ziel'||t==='trichter')g+='<circle cx="'+f1(x)+'" cy="'+f1(y)+'" r="15" fill="none" stroke="'+COL[t]+'" stroke-width="3"/>';
+  (t==='ziel'?[]:t==='trichter'?[c.el.rot]:ports(c.el)).forEach(p=>{const e=edge(c,p,.92);g+='<line class="port" style="stroke:'+(isNew?'#e4002b':COL[t])+'" x1="'+f1(x)+'" y1="'+f1(y)+'" x2="'+f1(e.x)+'" y2="'+f1(e.y)+'"/>'});
+  g+='<circle class="ec" style="fill:'+COL[t]+';stroke:#fff" cx="'+f1(x)+'" cy="'+f1(y)+'" r="9"/><text class="et" style="fill:#fff" x="'+f1(x)+'" y="'+f1(y+4)+'">'+LET[t]+'</text><text class="ht" x="'+f1(x)+'" y="'+f1(y-S*.55)+'">'+fmt(c.h)+'</text>'});
+ let rl='';
+ LAY.rails.forEach((R,i)=>{if(!st.shown.has(i))return;const A=LAY.cells.get(R.a),B=LAY.cells.get(R.b);if(!A||!B)return;const p=edge(A,R.sa),q=edge(B,R.sb);
+  rl+='<line class="rail" style="'+(st.newR&&st.newR.has(i)?'stroke:#e4002b':'')+'" x1="'+f1(p.x)+'" y1="'+f1(p.y)+'" x2="'+f1(q.x)+'" y2="'+f1(q.y)+'"/>'});
+ return{s:s+rl+g,vb:f1(x0)+' '+f1(y0)+' '+f1(x1-x0)+' '+f1(y1-y0)}}
+function renderBuild(){
+ const iso=$('iso');
+ if(!STEPS.length){iso.innerHTML='';$('top2').innerHTML='';$('cap').textContent='Noch keine Bahn.';$('stepsel').innerHTML='';$('stepsel').dataset.o='';return}
+ const st=STEPS[SI],r=isoSVG(st);
+ iso.setAttribute('viewBox',r.vb);iso.innerHTML=r.s;const t2=topSVG(st),tp=$('top2');tp.setAttribute('viewBox',t2.vb);tp.innerHTML=t2.s;
+ $('cap').innerHTML=st.cap;
+ const sel=$('stepsel'),opts=STEPS.map((s,i)=>'<option value="'+i+'">'+(i+1)+' / '+STEPS.length+' · '+s.lab+'</option>').join('');if(sel.dataset.o!==opts){sel.innerHTML=opts;sel.dataset.o=opts}sel.value=String(SI);
+ $('prev').disabled=SI===0;$('next').disabled=SI===STEPS.length-1;
+ const ord=buildOrder().map(k=>LAY.cells.get(k));
+ const PLs=[...pillars(LAY).values()];
+ const towers=[...PLs.map(p=>{const g=Math.floor(p.h/2),k=p.h%2;return'<li><b>'+lab(p.q,p.r)+'</b> Säule für die Ebene: '+[g?g+'× groß':'',k?k+'× klein':''].filter(Boolean).join(' + ')+'</li>'}),...ord.map(c=>{const e=ebOf(LAY,c.q,c.r);if(isT(c))return'<li><b>'+labc(c)+'</b> Trichter in der Ebene, darunter Fänger auf der Platte</li>';const s=c.h-(e?e.h:0),g=Math.floor(s/2),k=s%2,parts=[];if(g)parts.push(g+'× groß');if(k)parts.push(k+'× klein');return'<li><b>'+labc(c)+'</b> '+(e?'auf der Ebene: ':'')+(parts.length?parts.join(' + '):(e?'direkt':'direkt auf die Platte'))+'</li>'})].join('');
+ const els=ord.map(c=>'<li><b>'+labc(c)+'</b> '+LABEL[c.el.type]+orient(c)+'</li>').join('');
+ const rs=LAY.rails.map(R=>{const A=LAY.cells.get(R.a),B=LAY.cells.get(R.b);if(!A||!B)return'';return'<li>'+GN[R.g]+': <b>'+labc(A)+'</b> → <b>'+labc(B)+'</b>, Gefälle '+fmt(A.h-B.h)+'</li>'}).join('');
+ $('steps').innerHTML='<div><h3>1 · Türme</h3><ol>'+towers+'</ol></div><div><h3>2 · Elemente</h3><ol>'+els+'</ol></div><div><h3>3 · Schienen</h3><ol>'+(rs||'<li>Keine Schienen</li>')+'</ol></div>';
+ const u=usage(LAY);
+ $('use').innerHTML='<thead><tr><th>Teil</th><th>Gebraucht</th><th>Vorhanden</th></tr></thead><tbody>'+Object.keys(LABEL).filter(k=>u[k]).map(k=>'<tr><td>'+LABEL[k]+'</td><td class="n'+(u[k]>(INV[k]||0)?' over':'')+'">'+u[k]+'</td><td class="n">'+(INV[k]||0)+'</td></tr>').join('')+'</tbody>'}
+
+function renderInvSum(){const grp={Elemente:['start','start3','kurve','weiche','kreuzung','kanone','trichter','faenger','ziel','ebene'],Schienen:['kurz','mittel','lang'],'Höhensteine':['gross','klein']};
+ const sum=ks=>ks.reduce((a,k)=>a+(INV[k]||0),0),tot=Object.keys(LABEL).reduce((a,k)=>a+(INV[k]||0),0);
+ $('invsum').innerHTML='<div class="tot"><b>'+tot+'</b><span>Teile insgesamt</span></div>'+Object.entries(grp).map(([n,ks])=>'<div><b>'+sum(ks)+'</b><span>'+n+'</span></div>').join('')}
+function renderInv(){renderInvSum();$('inv').innerHTML=Object.keys(LABEL).map(k=>'<label>'+LABEL[k]+'<input type="number" min="0" max="99" data-i="'+k+'" value="'+(INV[k]||0)+'"></label>').join('')}
+
+function renderStats(){const u=usage(LAY),n=LAY.cells.size,el=['start','start3','kurve','kreuzung','weiche','kanone','trichter','ziel'].filter(k=>u[k]);
+ $('stats').innerHTML=n?'<span><b>'+n+'</b>Elemente verbaut</span>'+el.map(k=>'<span><i style="background:'+COL[k]+'"></i><em>'+u[k]+'</em> '+(u[k]>1?({start:'Starts',start3:'Starts 3-fach',kurve:'Kurven',kreuzung:'Kreuzungen',weiche:'Weichen',kanone:'Magnetkanonen',trichter:'Trichter',ziel:'Ziele'})[k]:LABEL[k])+'</span>').join('')+'<span><em>'+LAY.rails.length+'</em> Schienen ('+['kurz','mittel','lang'].map(k=>(u[k]||0)+' '+k).join(', ')+')</span><span><em>'+((u.gross||0)+(u.klein||0))+'</em> Höhensteine ('+(u.gross||0)+' groß, '+(u.klein||0)+' klein)</span>'+((LAY.ebenen||[]).length?'<span><em>'+LAY.ebenen.length+'</em> Ebene'+(LAY.ebenen.length>1?'n':'')+'</span>':''):''}
+function renderAll(){renderStats();renderBoard();renderSide();renderEdit();renderBuild();renderWarn();
+ const ns=startsOf(LAY).length,want=num('ns',1,1,4);
+ $('seedinfo').textContent=((LAY.ebenen||[]).length<Math.min(INV.ebene||0,num('neb',1,0,4))&&LAY.cells.size?'Eingebaut '+(LAY.ebenen||[]).length+' von '+Math.min(INV.ebene||0,num('neb',1,0,4))+' Ebenen – für mehr reichten Platz oder Höhensteine nicht. ':'')+(LAY.cells.size&&LAY.want?'Gebaut: '+LAY.cells.size+' Elemente (gewünscht '+LAY.want+'). ':'')+(LAY.lim?'Mehr als '+LAY.target+' gehen nicht – '+(LAY.lim.startsWith('Bahn')?'so viele Bahnelemente hat dein Bestand insgesamt':'so viele Felder hat das Brett')+'. ':'')+(LAY.cells.size&&LAY.target&&LAY.cells.size<LAY.target*.8?(()=>{const u=usage(LAY),st=(u.gross||0)*2+(u.klein||0),have=(INV.gross||0)*2+(INV.klein||0);return st>=have*.8?'Weiter kam der Generator nicht, weil die Höhensteine fast aufgebraucht sind ('+(u.gross||0)+' von '+(INV.gross||0)+' großen, '+(u.klein||0)+' von '+(INV.klein||0)+' kleinen). ':'Eine längere Bahn hat der Generator nicht gefunden – „Neue Bahn“ nochmal versuchen. '})():'')+(LAY.shrunk&&LAY.cells.size?'Mit dem Bestand ging nur eine kürzere Bahn. ':'')+(LAY.H&&LAY.H<num('lvl',6,1,10)*2?'Starthöhe auf '+fmt(LAY.H)+' Ebenen gesenkt, sonst reichen die Höhensteine nicht. ':'')+'Bahn Nr. '+SEED+' · '+ns+' Start'+(ns>1?'s':'')+', '+LAY.cells.size+' Elemente, '+LAY.rails.length+' Schienen.'+' Farbige Linien = Öffnungen, K/M/L = Schienenlänge, Zahl = Höhe in Ebenen.'}
+
+function renderWarn(){const want=num('ns',1,1,4),have=(INV.start||0)+(INV.start3||0),ns=startsOf(LAY).length,w0=$('startwarn'),w={innerHTML:''};
+ if(want>have)w.innerHTML='<div class="edit" style="border-color:var(--red)"><b>Dein Bestand hat nur '+have+' Start'+(have===1?'':'s')+'.</b> Deshalb baut der Generator nicht mehr. Gezählt werden „Start“ und „Start 3-fach“ zusammen. Hast du mehr, erhöhe den Bestand.<div class="ctl"><button class="pri" id="upstart">Bestand auf '+want+' Starts setzen</button></div></div>';
+ else if(want>ns&&ns>0)w.innerHTML='<p class="hint" style="color:var(--red)">'+want+' Starts gewünscht, aber nur '+ns+' passten aufs Brett oder in den restlichen Bestand. „Neue Bahn“ versucht es erneut.</p>';
+ else w.innerHTML='';
+ if(w0.innerHTML!==w.innerHTML)w0.innerHTML=w.innerHTML}
+$('startwarn').addEventListener('click',ev=>{if(ev.target.id!=='upstart')return;INV.start=Math.max(INV.start||0,num('ns',1,1,4)-(INV.start3||0));saveInv();renderInv();newTrack(SEED)});
+function diagnose(){
+ const r=[],has=k=>(INV[k]||0)>0;
+ if(!has('start')&&!has('start3'))return['Kein Start im Bestand – trage „Start“ oder „Start 3-fach“ ein.'];
+ if(!has('ziel'))return['Kein Ziel im Bestand.'];
+ const tries=[['gross',20,'große Höhensteine'],['klein',10,'kleine Höhensteine'],['kurve',8,'Kurven'],['ziel',1,'Ziel'],['trichter',1,'Trichter'],['kurz',4,'kurze Schienen'],['mittel',4,'mittlere Schienen'],['lang',4,'lange Schienen']];
+ const keep={...INV};
+ for(const[k,n,name]of tries){INV={...keep,[k]:(keep[k]||0)+n};const L=generate(SEED,Math.min(num('len',100,3,300),30),num('lvl',6,1,10),1,250);if(L.cells.size)r.push('mehr '+name)}
+ INV=keep;
+ return r.length?['Es würde klappen mit: '+r.join(', ')+'. Oder „Elemente“ verringern.']:['Auch mit mehr Teilen fand sich keine Bahn – „Elemente“ oder „Starthöhe“ verringern.']}
+let DIAG=[];
+function newTrack(seed){SEED=seed;SEL=null;const want=num('len',100,3,300),EL=['start','start3','kurve','weiche','kreuzung','kanone','trichter','ziel'],capB=EL.reduce((a,k)=>a+(k==='trichter'?Math.min(INV.trichter||0,INV.faenger||0):(INV[k]||0)),0),capC=COLS*ROWS,target=Math.max(3,Math.min(want,capB,capC));
+ LAY=generate(SEED,target,num('lvl',6,1,10),num('ns',1,1,4),target>30?2200:2000);if(!LAY.cells.size){LAY=generate(SEED+1,Math.max(3,Math.ceil(target/2)),num('lvl',6,1,10),num('ns',1,1,4),1500);LAY.shrunk=true}if(!LAY.cells.size){LAY=generate(SEED+2,6,num('lvl',6,1,10),1,1500);LAY.shrunk=true}DIAG=LAY.cells.size?[]:diagnose();LAY.want=want;LAY.target=target;LAY.lim=want>target?(capB<=capC?'Bahnelemente im Bestand ('+capB+')':'Brettgröße ('+COLS+'×'+ROWS+' Felder)'):'';recompute()}
+let invT=0;
+
+function ballPos(b,t){const T=b.times;if(t<=T[0])return[b.pts[0],t<T[0]];const n=T.length-1;if(t>=T[n])return[b.pts[n],false];
+ let j=1;while(j<n&&T[j]<t)j++;const a=b.pts[j-1],c=b.pts[j],f=(t-T[j-1])/Math.max(1e-6,T[j]-T[j-1]);return[{x:a.x+(c.x-a.x)*f,y:a.y+(c.y-a.y)*f},false]}
+
+function play(){
+ cancelAnimationFrame(anim);const balls=SIM.balls.filter(b=>b.pts.length);if(!balls.length)return;
+ const g=$('bls');g.innerHTML=balls.map(b=>'<g class="bl" id="b'+b.id+'"><circle r="7" fill="'+BCOL[(b.id-1)%BCOL.length]+'"/><text y="3">'+b.id+'</text></g>').join('');
+ const end=Math.max(...balls.map(b=>b.times[b.times.length-1]))+.6;
+ const draw=t=>{balls.forEach(b=>{const el=$('b'+b.id);if(!el)return;const[p,wait]=ballPos(b,t),last=b.times[b.times.length-1];
+  el.setAttribute('transform','translate('+f1(p.x)+' '+f1(p.y)+')');el.style.opacity=wait?.35:(t>last+.3&&!b.ok?.25:1)});$('clock').textContent=secs(Math.min(t,end))};
+ if(matchMedia('(prefers-reduced-motion: reduce)').matches){draw(end);return}
+ let t0=null;
+ const step=ts=>{if(t0===null)t0=ts;const t=(ts-t0)/1000;draw(t);if(t<end)anim=requestAnimationFrame(step)};
+ anim=requestAnimationFrame(step)}
+
+$('svg').addEventListener('click',ev=>{const t=ev.target.closest('[data-k]');if(!t)return;SEL=t.dataset.k;cancelAnimationFrame(anim);renderBoard();renderEdit()});
+$('edit').addEventListener('click',ev=>{const id=ev.target.id;if(!SEL)return;const c=LAY.cells.get(SEL);
+ if(id==='desel'){SEL=null;renderBoard();renderEdit();return}
+ if(!c)return;
+ if(id==='hup')c.h++;else if(id==='hdn')c.h=Math.max(0,c.h-1);else if(id==='rot')c.el.rot=m6(c.el.rot+1);else return;
+ recompute(true)});
+$('edit').addEventListener('change',ev=>{if(ev.target.id!=='etype'||!SEL)return;const v=ev.target.value,c=LAY.cells.get(SEL);
+ if(!v)LAY.cells.delete(SEL);else if(c)c.el.type=v;else{const[q,r]=SEL.split(',').map(Number);LAY.cells.set(SEL,{k:SEL,q,r,h:0,el:{type:v,rot:0}})}
+ recompute(true)});
+$('run').addEventListener('click',()=>{recompute(true);play()});
+$('gen').addEventListener('click',()=>newTrack(Math.floor(Math.random()*1e6)));
+['len','lvl','ns','neb'].forEach(id=>$(id).addEventListener('change',()=>newTrack(SEED)));
+$('board').addEventListener('change',ev=>{setBoard(ev.target.value);newTrack(SEED)});
+['nb','gap'].forEach(id=>$(id).addEventListener('change',()=>recompute(true)));
+$('inv').addEventListener('input',ev=>{const k=ev.target.dataset.i;if(!k)return;INV[k]=Math.max(0,+ev.target.value||0);saveInv();renderInvSum();clearTimeout(invT);invT=setTimeout(()=>newTrack(SEED),700)});
+$('invcopy').addEventListener('click',()=>{const t=JSON.stringify({bestand:INV,elemente:num('len',100,3,300),brett:COLS+'x'+ROWS,starthoehe:num('lvl',6,1,10),starts:num('ns',1,1,4),ebenen:num('neb',1,0,4),durchgaenge:num('nb',1,1,6)}),ta=$('invtxt');ta.style.display='block';ta.value=t;ta.select();try{navigator.clipboard.writeText(t).then(()=>{$('invcopy').textContent='Kopiert ✓'},()=>{})}catch(e){}});
+$('preset').addEventListener('click',()=>{INV={...PRESET};saveInv();renderInv();newTrack(SEED)});
+const go=d=>{SI=Math.max(0,Math.min(STEPS.length-1,SI+d));renderBuild()};
+$('prev').addEventListener('click',()=>go(-1));$('rl').addEventListener('click',()=>{ROT=(ROT+330)%360;renderBuild()});$('rr').addEventListener('click',()=>{ROT=(ROT+30)%360;renderBuild()});
+{let sx=null;const iso=$('iso');iso.addEventListener('pointerdown',ev=>{sx=ev.clientX});iso.addEventListener('pointerup',ev=>{if(sx===null)return;const dx=ev.clientX-sx;sx=null;if(Math.abs(dx)>30){ROT=(ROT+(dx>0?30:330)*Math.ceil(Math.abs(dx)/90))%360;renderBuild()}})}
+$('leg').innerHTML=[['start','Start'],['kurve','Kurve'],['kreuzung','Kreuzung'],['weiche','Weiche'],['kanone','Magnetkanone'],['trichter','Trichter/Fänger'],['ziel','Ziel']].map(([k,n])=>'<span><i style="background:'+COL[k]+'"></i>'+n+'</span>').join('');$('stepsel').addEventListener('change',ev=>{SI=+ev.target.value;renderBuild()});$('next').addEventListener('click',()=>go(1));
+$('bv').addEventListener('keydown',ev=>{if(ev.key==='ArrowRight'){go(1);ev.preventDefault()}if(ev.key==='ArrowLeft'){go(-1);ev.preventDefault()}});
+
+/* Bahnen speichern: im Konto (alle Geräte), sonst im Browser */
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
+const LSK='gtx-tracks';
+const lsStore={async list(){try{return JSON.parse(localStorage.getItem(LSK)||'[]')}catch(e){return[]}},async save(t){const a=(await lsStore.list()).filter(x=>x.id!==t.id);a.push(t);localStorage.setItem(LSK,JSON.stringify(a))},async del(id){try{localStorage.setItem(LSK,JSON.stringify((await lsStore.list()).filter(x=>x.id!==id)))}catch(e){}}};
+let STORE=lsStore,ACC=false,DELP=null;
+const ser=()=>({v:1,settings:{len:num('len',100,3,300),board:COLS+'x'+ROWS,lvl:num('lvl',6,1,10),ns:num('ns',1,1,4),neb:num('neb',1,0,4),nb:num('nb',1,1,6),gap:num('gap',1,.2,5)},cells:[...LAY.cells.values()].map(c=>[c.q,c.r,c.h,c.el.type,c.el.rot]),rails:LAY.rails.map(R=>[R.a,R.sa,R.b,R.sb,R.g]),ebenen:(LAY.ebenen||[]).map(e=>[e.q,e.r,e.h])});
+function deser(o){
+ if(!o||!Array.isArray(o.cells)||!Array.isArray(o.rails))throw new Error('kein Bahn-Text');
+ const st=o.settings||{},bd=['9x7','12x9','15x11'].includes(st.board)?st.board:'15x11';
+ setBoard(bd);$('board').value=bd;[['len','len'],['lvl','lvl'],['ns','ns'],['neb','neb'],['nb','nb'],['gap','gap']].forEach(([id,k])=>{if(st[k]!=null)$(id).value=+st[k]});
+ const cells=new Map();o.cells.forEach(a=>{const[q,r,h,t,rot]=a;if(!TYPES.includes(t))throw new Error('unbekanntes Element');const k=key(+q,+r);cells.set(k,{k,q:+q,r:+r,h:Math.max(0,+h|0),el:{type:t,rot:m6(+rot|0)}})});
+ const rails=o.rails.map(([a,sa,b,sb,g])=>({a:String(a),sa:m6(+sa),b:String(b),sb:m6(+sb),g:Math.min(3,Math.max(1,+g|0))}));
+ const ebenen=(o.ebenen||[]).map(([q,r,h])=>({q:+q,r:+r,k:key(+q,+r),h:Math.max(2,+h|0)}));
+ LAY={cells,rails,ebenen,n:cells.size,ns:startsOf({cells}).length};SEL=null;recompute()}
+async function renderSaved(){
+ $('tinfo').textContent=ACC?'Gespeichert in deinem Konto – auf allen deinen Geräten verfügbar, nur für dich sichtbar.':'Gespeichert wird in diesem Browser.';
+ let a=[];try{a=await STORE.list()}catch(e){$('tinfo').textContent='Gespeicherte Bahnen gerade nicht erreichbar.'}
+ a.sort((x,y)=>String(y.savedAt).localeCompare(String(x.savedAt)));
+ $('tlist').innerHTML=a.length?a.map(t=>'<li><span>'+esc(t.name||'Ohne Namen')+'<small>'+esc(t.elemente||0)+' Elemente · '+esc(new Date(t.savedAt).toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}))+'</small></span><button data-load="'+esc(t.id)+'">Laden</button><button data-del="'+esc(t.id)+'">'+(DELP===t.id?'Wirklich löschen?':'Löschen')+'</button></li>').join(''):'<li><span class="hint">Noch keine Bahn gespeichert.</span></li>';
+ renderSaved.cache=a}
+$('tsave').addEventListener('click',async()=>{if(!LAY.cells.size)return;const name=$('tname').value.trim()||('Bahn '+new Date().toLocaleString('de-DE',{dateStyle:'short',timeStyle:'short'}));
+ const t={id:'t'+Date.now().toString(36)+Math.floor(Math.random()*1e4),name,savedAt:new Date().toISOString(),elemente:LAY.cells.size,data:JSON.stringify(ser())};
+ $('tsave').disabled=true;try{await STORE.save(t);$('tname').value='';$('tsave').textContent='Gespeichert ✓';setTimeout(()=>{$('tsave').textContent='Speichern'},1500)}catch(e){$('tinfo').textContent='Speichern fehlgeschlagen'+(e&&e.code==='quota_exceeded'?' – Speicher voll, bitte alte Bahnen löschen.':'.')}$('tsave').disabled=false;renderSaved()});
+$('tlist').addEventListener('click',async ev=>{const l=ev.target.dataset.load,d=ev.target.dataset.del,a=renderSaved.cache||[];
+ if(l){const t=a.find(x=>x.id===l);try{deser(JSON.parse(t.data));$('tname').value=t.name||''}catch(e){$('tinfo').textContent='Diese Bahn ließ sich nicht laden.'}DELP=null;renderSaved()}
+ if(d){if(DELP!==d){DELP=d;renderSaved();return}DELP=null;try{await STORE.del(d)}catch(e){}renderSaved()}});
+$('tcopy').addEventListener('click',()=>{const t=JSON.stringify(ser()),ta=$('ttxt');ta.value=t;ta.select();try{navigator.clipboard.writeText(t).then(()=>{$('tcopy').textContent='Kopiert ✓'},()=>{})}catch(e){}});
+$('tload').addEventListener('click',()=>{try{deser(JSON.parse($('ttxt').value));$('tinfo').textContent='Bahn aus Text geladen.'}catch(e){$('tinfo').textContent='Der Text ist keine gültige Bahn.'}});
+renderSaved();
+(async()=>{try{if(!window.claude||!claude.use)return;const[db,user]=await Promise.all([claude.use('db'),claude.use('user')]);const id=user&&await user.id();if(!db||!id)return;const col=db.collection('data/users/'+id);
+ const s=await col.get();STORE={async list(){const s=await col.get();return s.docs.map(d=>({id:d.id,...d.data()}))},async save(t){const{id,...rest}=t;await col.doc(id).set(rest)},async del(id){await col.doc(id).delete()}};ACC=true;
+ const loc=await lsStore.list();for(const t of loc){if(!s.docs.some(d=>d.id===t.id)){try{await STORE.save(t)}catch(e){}}}
+ renderSaved()}catch(e){}})();
+window.gtxDebug=()=>({cells:[...LAY.cells.values()],rails:LAY.rails,visits:SIM.balls.map(b=>b.order)});
+renderInv();newTrack(SEED);
+}
+</script>
+</body>
+</html>
