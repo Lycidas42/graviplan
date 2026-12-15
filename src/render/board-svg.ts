@@ -2,13 +2,13 @@
  * Draufsicht einer Bahn als SVG-Text (aus renderBoard des Prototyps, ohne Auswahl und Animation).
  * Kein DOM nötig: liefert viewBox und Inhalt.
  */
-import { boardSize, corners, edge, fmt, key, lab, off2ax, px, type Board } from '../core/board';
+import { S, boardSize, corners, edge, fmt, key, lab, off2ax, px, type Board } from '../core/board';
 import { ebCells, pillars } from '../core/model';
 import { GN, LET, ports } from '../core/rules';
 import type { SimResult } from '../core/simulate';
 import type { Issue, Layout } from '../core/types';
 
-import { COL, f1, ptsStr, shade, shadeL } from './common';
+import { COL, f1, plateRects, ptsStr, shade, shadeL } from './common';
 
 /** sel = ausgewähltes Feld. Felder tragen data-k für Klicks; am Ende steht <g id="bls"> für die Kugeln. */
 export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Board, sel: string | null = null): { viewBox: string; body: string } {
@@ -71,6 +71,6 @@ export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Boar
         .join(''),
     )
     .join('');
-  return { viewBox: '0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0), body: s + eo + rl + g + '<g id="bls"></g>' };
+  return { viewBox: '0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0), body: s + plateRects(board, px, S, off2ax).map(([a, b, c, d]) => '<rect class="plate" x="' + f1(a) + '" y="' + f1(b) + '" width="' + f1(c - a) + '" height="' + f1(d - b) + '"/>').join('') + eo + rl + g + '<g id="bls"></g>' };
 }
 

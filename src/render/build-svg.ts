@@ -7,7 +7,7 @@ import { ebCells as ebCellsOf, ebOf, endH, isT, pillarStack, pillars, stackLabel
 import { GN, LET, ports } from '../core/rules';
 import { stepParts, type BuildStep } from '../core/steps';
 import type { Cell, Inventory, Layout } from '../core/types';
-import { COL, f1, ptsStr, shade, shadeL } from './common';
+import { COL, f1, plateRects, ptsStr, shade, shadeL } from './common';
 
 type Pt = [number, number];
 interface Item extends Omit<Cell, 'el'> {
@@ -79,6 +79,9 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
         s += '<polygon class="iso-pl" points="' + ptsStr(corners(x, y).map((p) => P(p[0], p[1], 0))) + '"/><text class="iso-cl" x="' + f1(lp[0]) + '" y="' + f1(lp[1] + 3) + '">' + lab(q, r) + '</text>';
       }
     }
+  plateRects(board, px, S, off2ax).forEach(([x0, y0, x1, y1]) => {
+    s += '<polygon class="plate" points="' + ptsStr([P(x0, y0, 0), P(x1, y0, 0), P(x1, y1, 0), P(x0, y1, 0)]) + '"/>';
+  });
   const PL = pillars(L),
     EB = L.ebenen || [],
     ebi = (c: { q: number; r: number }) => {
@@ -282,6 +285,9 @@ export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = 
       if (x < x0 - S || x > x1 + S || y < y0 - S || y > y1 + S) continue;
       if ((!L.cells.has(key(q, r)) || HID.has(key(q, r))) && !PL.has(key(q, r))) s += '<polygon class="hx" points="' + ptsStr(corners(x, y)) + '"/><text class="cl" x="' + f1(x) + '" y="' + f1(y + 3) + '">' + lab(q, r) + '</text>';
     }
+  plateRects(board, px, S, off2ax).forEach(([a, b, c, d]) => {
+    s += '<rect class="plate" x="' + f1(a) + '" y="' + f1(b) + '" width="' + f1(c - a) + '" height="' + f1(d - b) + '"/>';
+  });
   const EB = L.ebenen || [];
   EB.forEach((e, i) => {
     if (!st.eb.has(i)) return;
