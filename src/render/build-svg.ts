@@ -3,10 +3,10 @@
  * 2D-Draufsicht eines Bauschritts. Aus isoSVG/topSVG des Prototyps.
  */
 import { S, boardSize, corners, edge, fmt as fmtH, key, lab, m6, off2ax, px, type Board } from '../core/board';
-import { ebCells as ebCellsOf, ebOf, endH, isT, pillars } from '../core/model';
-import { LET, ports } from '../core/rules';
-import type { BuildStep } from '../core/steps';
-import type { Cell, Layout } from '../core/types';
+import { ebCells as ebCellsOf, ebOf, endH, isT, pillarStack, pillars, stackLabel, stoneAlloc } from '../core/model';
+import { GN, LET, ports } from '../core/rules';
+import { stepParts, type BuildStep } from '../core/steps';
+import type { Cell, Inventory, Layout } from '../core/types';
 import { COL, f1, ptsStr, shade, shadeL } from './common';
 
 type Pt = [number, number];
@@ -16,9 +16,26 @@ interface Item extends Omit<Cell, 'el'> {
   base: number;
   ix?: number;
   _d?: number;
+  /** Höhenteile als Kurztext, z. B. „1T+2G“. */
+  stones?: string;
 }
 
-export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board): { s: string; vb: string } {
+/** Hülle für ein Teil: aktueller Schritt (anklickbar, grün wenn gesetzt), früherer Schritt (gestrichelter Umriss) oder neutral. */
+function marker(L: Layout, st: BuildStep, inv: Inventory, done: Set<string>) {
+  const cur = new Set(stepParts(L, st, inv).map((p) => p.id)),
+    dim = !st.towers && !st.final;
+  return (id: string, html: string) => {
+    if (!html) return html;
+    if (cur.has(id)) return '<g class="part' + (done.has(id) ? ' done' : '') + '" data-id="' + id + '">' + html + '</g>';
+    return dim ? '<g class="prev">' + html + '</g>' : html;
+  };
+}
+/** Buchstabe der Schienenlänge wie in der Draufsicht oben: K, M, L. */
+const railLetter = (g: number) => GN[g][0].toUpperCase();
+
+export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv: Inventory = {}, done: Set<string> = new Set()): { s: string; vb: string } {
+  const AL = stoneAlloc(L, inv),
+    W = marker(L, st, inv, done);
   const { w: BW, h: BH } = boardSize(board);
   const HU = 6.5,
     YS = 0.6,
@@ -53,10 +70,11 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board): { s
       return e ? EB.indexOf(e) : -1;
     };
   const items: Item[] = [
-    ...[...PL.values()].map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0 })),
+    ...[...PL.values()].map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0, stones: stackLabel(pillarStack(AL, L, p)) })),
     ...[...L.cells.values()].map((c) => {
-      const ix = ebi(c);
-      return { ...c, base: ix >= 0 && !isT(c) ? EB[ix].h : 0, ix };
+      const ix = ebi(c),
+        sk = AL.cells.get(c.k);
+      return { ...c, base: ix >= 0 && !isT(c) ? EB[ix].h : 0, ix, stones: sk ? stackLabel(sk) : '' };
     }),
   ];
   items.forEach((c) => {
@@ -120,7 +138,13 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board): { s
     }
     return o;
   }
+  const itemId = (c: Item) => (c.pil || st.towers ? 's:' : 'c:') + c.k;
   const draw = (c: Item) => {
+    const i0 = s.length;
+    drawRaw(c);
+    s = s.slice(0, i0) + W(itemId(c), s.slice(i0));
+  };
+  const drawRaw = (c: Item) => {
     const [x, y] = px(c.q, c.r),
       co = corners(x, y),
       top = co.map((p) => P(p[0], p[1], c.h)),
@@ -159,10 +183,7 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board): { s
     const tint = shown ? 'color-mix(in srgb,' + COL[t] + ' 22%,#fff)' : 'hsl(0 0% ' + Math.min(97, Lt + 4) + '%)';
     if (c.h > c.base || shown) s += '<polygon points="' + ptsStr(top) + '" fill="' + tint + '" stroke="' + (isNew ? '#e4002b' : 'rgba(0,0,0,.55)') + '" stroke-width="' + (isNew ? 3 : 1) + '"/>';
     const [cx, cy] = P(x, y, c.h),
-      sh = c.h - c.base,
-      g = Math.floor(sh / 2),
-      k = sh % 2,
-      stones = [g ? g + 'G' : '', k ? k + 'K' : ''].filter(Boolean).join('+');
+      stones = c.stones || '';
     if (c.pil) s += '<text class="iso-t" x="' + f1(cx) + '" y="' + f1(cy + 3.5) + '">' + (st.towers ? stones : 'Säule') + '</text>';
     else if (!shown) s += '<text class="iso-t" x="' + f1(cx) + '" y="' + f1(cy + 3.5) + '">' + (stones || (c.base ? 'Ebene' : 'Platte')) + '</text>';
     else s += art(c, isNew);
@@ -176,11 +197,13 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board): { s
   EB.forEach((e, i) => {
     if (!st.eb.has(i)) return;
     const nw = st.newE === i;
+    let o = '';
     ebCellsOf(e).forEach(([q, r]) => {
       const [x, y] = px(q, r);
-      s += '<polygon points="' + ptsStr(corners(x, y).map((p) => P(p[0], p[1], e.h))) + '" fill="rgba(140,190,255,.32)" stroke="' + (nw ? '#e4002b' : 'rgba(60,120,200,.55)') + '" stroke-width="' + (nw ? 1.6 : 1) + '"/>';
+      o += '<polygon points="' + ptsStr(corners(x, y).map((p) => P(p[0], p[1], e.h))) + '" fill="rgba(140,190,255,.32)" stroke="' + (nw ? '#e4002b' : 'rgba(60,120,200,.55)') + '" stroke-width="' + (nw ? 1.6 : 1) + '"/>';
       pts.push(P(x, y, e.h), P(x, y, 0));
     });
+    s += W('e:' + i, o);
   });
   upper.forEach(draw);
   L.rails.forEach((R, i) => {
@@ -192,7 +215,7 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board): { s
       q = edge(B, R.sb),
       [x1, y1] = P(p.x, p.y, endH(A, R.sa)),
       [x2, y2] = P(q.x, q.y, endH(B, R.sb));
-    s += '<line class="iso-r' + (st.newR && st.newR.has(i) ? ' new' : '') + '" x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x2) + '" y2="' + f1(y2) + '"/>';
+    s += W('r:' + i, '<line class="iso-r' + (st.newR && st.newR.has(i) ? ' new' : '') + '" x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x2) + '" y2="' + f1(y2) + '"/><text class="rl" x="' + f1((x1 + x2) / 2) + '" y="' + f1((y1 + y2) / 2 + 3) + '">' + railLetter(R.g) + '</text>');
   });
   if (!pts.length) return { s, vb: '0 0 100 100' };
   const x0 = Math.min(...pts.map((p) => p[0])) - S * 1.6,
@@ -209,11 +232,16 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board): { s
 }
 
 
-export function topSVG(L: Layout, st: BuildStep, board: Board): { s: string; vb: string } {
-  const PL = pillars(L),
+export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = {}, done: Set<string> = new Set()): { s: string; vb: string } {
+  const W = marker(L, st, inv, done),
+    AL = stoneAlloc(L, inv),
+    PL = pillars(L),
     items: Item[] = [
-      ...[...L.cells.values()].map((c) => ({ ...c, base: 0 })),
-      ...[...PL.values()].filter((p) => !L.cells.has(p.k)).map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0 })),
+      ...[...L.cells.values()].map((c) => {
+        const sk = AL.cells.get(c.k);
+        return { ...c, base: 0, stones: sk ? stackLabel(sk) : '' };
+      }),
+      ...[...PL.values()].filter((p) => !L.cells.has(p.k)).map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0, stones: stackLabel(pillarStack(AL, L, p)) })),
     ];
   if (!items.length) return { s: '', vb: '0 0 10 10' };
   let s = '',
@@ -239,12 +267,22 @@ export function topSVG(L: Layout, st: BuildStep, board: Board): { s: string; vb:
   const EB = L.ebenen || [];
   EB.forEach((e, i) => {
     if (!st.eb.has(i)) return;
+    let o = '';
     ebCellsOf(e).forEach(([q, r]) => {
       const [x, y] = px(q, r);
-      s += '<polygon points="' + ptsStr(corners(x, y)) + '" fill="rgba(100,160,255,.22)" stroke="' + (st.newE === i ? '#e4002b' : 'rgba(60,120,200,.6)') + '"/>';
+      o += '<polygon points="' + ptsStr(corners(x, y)) + '" fill="rgba(100,160,255,.22)" stroke="' + (st.newE === i ? '#e4002b' : 'rgba(60,120,200,.6)') + '"/>';
     });
+    s += W('e:' + i, o);
   });
   items.forEach((c) => {
+    const s0 = s.length,
+      g0 = g.length,
+      id = (c.pil || st.towers ? 's:' : 'c:') + c.k;
+    topItem(c);
+    s = s.slice(0, s0) + W(id, s.slice(s0));
+    g = g.slice(0, g0) + W(id, g.slice(g0));
+  });
+  function topItem(c: Item) {
     const ee = !c.pil && ebOf(L, c.q, c.r),
       ix = ee ? EB.indexOf(ee) : -1,
       isTr = c.el.type === 'trichter';
@@ -252,10 +290,7 @@ export function topSVG(L: Layout, st: BuildStep, board: Board): { s: string; vb:
     const [x, y] = px(c.q, c.r),
       isNew = st.newK === c.k,
       built = st.built.has(c.k) && !st.towers && !c.pil,
-      sh = c.h - (ix >= 0 && !isTr && ee ? ee.h : 0),
-      gg = Math.floor(sh / 2),
-      k = sh % 2,
-      stones = [gg ? gg + 'G' : '', k ? k + 'K' : ''].filter(Boolean).join('+');
+      stones = c.stones || '';
     s += '<polygon class="hx on" points="' + ptsStr(corners(x, y)) + '" style="fill:' + (built ? 'color-mix(in srgb,' + COL[c.el.type] + ' 22%,#fff)' : shade(c.h)) + (isNew ? ';stroke:#e4002b;stroke-width:3.5' : '') + (c.pil ? ';stroke-dasharray:3 2' : '') + '"/>';
     const tc = built || shadeL(c.h) >= 60 ? '#111' : '#fff';
     if (c.pil) {
@@ -273,7 +308,7 @@ export function topSVG(L: Layout, st: BuildStep, board: Board): { s: string; vb:
       g += '<line class="port" style="stroke:' + (isNew ? '#e4002b' : COL[t]) + '" x1="' + f1(x) + '" y1="' + f1(y) + '" x2="' + f1(e.x) + '" y2="' + f1(e.y) + '"/>';
     });
     g += '<circle class="ec" style="fill:' + COL[t] + ';stroke:#fff" cx="' + f1(x) + '" cy="' + f1(y) + '" r="9"/><text class="et" style="fill:#fff" x="' + f1(x) + '" y="' + f1(y + 4) + '">' + LET[t] + '</text><text class="ht" x="' + f1(x) + '" y="' + f1(y - S * 0.55) + '">' + fmtH(c.h) + '</text>';
-  });
+  }
   let rl = '';
   L.rails.forEach((R, i) => {
     if (!st.shown.has(i)) return;
@@ -282,7 +317,7 @@ export function topSVG(L: Layout, st: BuildStep, board: Board): { s: string; vb:
     if (!A || !B) return;
     const p = edge(A, R.sa),
       q = edge(B, R.sb);
-    rl += '<line class="rail" style="' + (st.newR && st.newR.has(i) ? 'stroke:#e4002b' : '') + '" x1="' + f1(p.x) + '" y1="' + f1(p.y) + '" x2="' + f1(q.x) + '" y2="' + f1(q.y) + '"/>';
+    rl += W('r:' + i, '<line class="rail" style="' + (st.newR && st.newR.has(i) ? 'stroke:#e4002b' : '') + '" x1="' + f1(p.x) + '" y1="' + f1(p.y) + '" x2="' + f1(q.x) + '" y2="' + f1(q.y) + '"/><text class="rl" x="' + f1((p.x + q.x) / 2) + '" y="' + f1((p.y + q.y) / 2 + 3) + '">' + railLetter(R.g) + '</text>');
   });
   return { s: s + rl + g, vb: f1(x0) + ' ' + f1(y0) + ' ' + f1(x1 - x0) + ' ' + f1(y1 - y0) };
 }

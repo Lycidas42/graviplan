@@ -29,9 +29,9 @@
     <div class="ctl">
       <label>Elemente <input type="number" id="len" min="3" max="300" value="100"></label>
       <label>Brett <select id="board"><option value="9x7">klein 9×7</option><option value="12x9">mittel 12×9</option><option value="15x11" selected>groß 15×11</option></select></label>
-      <label>Starthöhe <input type="number" id="lvl" min="1" max="10" value="6"></label>
+      <label>Starthöhe <input type="number" id="lvl" min="1" max="10" value="8"></label>
       <label>Starts <input type="number" id="ns" min="1" max="4" value="1"></label>
-      <label>Ebenen <input type="number" id="neb" min="0" max="4" value="1"></label>
+      <label>Ebenen <input type="number" id="neb" min="0" max="4" value="3"></label>
       <label>Durchgänge je Start <input type="number" id="nb" min="1" max="6" value="1"></label>
       <label>Abstand s <input type="number" id="gap" min="0.2" max="5" step="0.1" value="1"></label>
     </div>
@@ -61,9 +61,10 @@
   <div class="views"><svg id="iso" role="img" aria-label="3D-Ansicht des aktuellen Bauschritts"></svg><svg id="top2" role="img" aria-label="Draufsicht des aktuellen Bauschritts"></svg></div>
   <div class="leg" id="leg"></div>
   <p id="cap"></p>
-  <div class="bvc"><button id="prev">Zurück</button><select id="stepsel" aria-label="Bauschritt wählen"></select><button id="next" class="pri">Weiter</button></div>
+  <div class="parts" id="parts" aria-label="Teile dieses Schritts abhaken"></div>
+  <div class="bvc"><button id="first" aria-label="Zum ersten Schritt">⏮ Start</button><button id="prev">Zurück</button><select id="stepsel" aria-label="Bauschritt wählen"></select><button id="next" class="pri">Weiter</button><button id="last" aria-label="Zum letzten Schritt">Ende ⏭</button></div>
 </div>
-<p class="hint">Der rote Pfeil zeigt nach Norden. Rot umrandet = in diesem Schritt neu. Feldnamen wie in der Draufsicht oben. Zum Drehen auch über die Ansicht wischen.</p>
+<p class="hint">Der rote Pfeil zeigt nach Norden. Rot umrandet = in diesem Schritt neu, grün = schon gesetzt (Teil antippen oder unten abhaken). Frühere Schritte erscheinen nur als gestrichelter Umriss. Feldnamen wie in der Draufsicht oben. Zum Drehen auch über die Ansicht wischen.</p>
 <details><summary>Anleitung als Liste</summary><div class="steps" id="steps"></div></details>
 <h2>Dein Teilebestand</h2>
 <p class="hint">Stückzahlen je Teil. Voreinstellung: GraviTrax Starter-Set, geschätzt – bitte mit deinen Teilen abgleichen. Für mehrere Starts den Bestand „Start“ erhöhen. Änderungen bleiben in diesem Browser gespeichert.</p>

@@ -10,7 +10,7 @@ Kugelbahn-Planer als PWA: schlägt aus dem eigenen Teilebestand Bahnen vor, prü
 
 | Pfad | Inhalt |
 | --- | --- |
-| `src/core/` | Kern ohne DOM: Raster (`board`), Regeln und Schwung (`rules`), Ebenen und Teileverbrauch (`model`), Prüfung (`check`), Simulation (`simulate`), Generator (`generator`), Ablauf „Neue Bahn“ mit Diagnose (`plan`), Bahn-JSON v1 (`serialize`) |
+| `src/core/` | Kern ohne DOM: Raster (`board`), Regeln und Schwung (`rules`), Ebenen und Teileverbrauch (`model`), Prüfung (`check`), Simulation (`simulate`), Generator (`generator`), Ablauf „Neue Bahn“ mit Diagnose (`plan`), Bahn-JSON v1, v2 mit Durchgangs-Türmen (`serialize`) |
 | `src/core/steps.ts` | Schritte der Bauanleitung |
 | `src/render/` | SVG als Text: Draufsicht (`board-svg`), Bauanleitung 3D und 2D (`build-svg`) |
 | `src/worker/` | Generator im Web Worker, meldet Zwischenstände |
@@ -28,6 +28,10 @@ npm run build      # Typprüfung + Build nach dist/
 ```
 
 Push auf `main` baut, testet und veröffentlicht per GitHub Action auf GitHub Pages.
+
+## Türme
+
+Neben großen (2 hE) und kleinen (1 hE) Höhensteinen kennt der Kern zwei Türme mit fester Höhe von 7 Ebenen (14 hE): den Turm und den Turm mit Durchgang. Türme gehen an die höchsten Stapel und sparen je 7 große Steine; Steine dürfen darauf stehen. Durch einen Turm mit Durchgang darf genau eine Schiene in Achsrichtung führen, wenn sie 4–9 hE über dem Fuß des Turms liegt (Annahme: Loch von Ebene 2 bis 6, Schiene 1½ Ebenen hoch). Ohne Türme im Bestand verhält sich der Generator exakt wie der Prototyp.
 
 ## Gleichheit mit dem Prototyp
 

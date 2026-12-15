@@ -4,7 +4,7 @@ import { LABEL, PRESET } from './rules';
 import type { Inventory, PartKey, Settings } from './types';
 
 /** Bestand „Custom“: Nicos Bestand aus der Übergabe (Abschnitt „Datenformate“). */
-export const CUSTOM_INV: Record<PartKey, number> = { start: 0, start3: 1, kurve: 65, weiche: 1, kreuzung: 11, kanone: 3, trichter: 1, faenger: 1, ziel: 1, ebene: 2, kurz: 41, mittel: 30, lang: 14, gross: 95, klein: 32 };
+export const CUSTOM_INV: Record<PartKey, number> = { start: 0, start3: 1, kurve: 65, weiche: 1, kreuzung: 11, kanone: 3, trichter: 1, faenger: 1, ziel: 1, ebene: 2, kurz: 41, mittel: 30, lang: 14, gross: 95, klein: 32, turm: 16, durch: 8 };
 
 export const PRESETS: Record<string, { name: string; inv: Record<PartKey, number> }> = {
   starter: { name: 'Starter-Set', inv: PRESET },

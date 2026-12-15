@@ -4,7 +4,8 @@ import { evaluate, type Evaluation } from './check';
 import { generate, type GenEnv, type GenProgress } from './generator';
 import type { ElType, Inventory, Layout, Settings } from './types';
 
-export const DEFAULT_SETTINGS: Settings = { len: 100, board: '15x11', lvl: 6, ns: 1, neb: 1, nb: 1, gap: 1 };
+/** Standard der App: Starthöhe 8 (Türme mit 7 Ebenen werden nutzbar), 3 Ebenen. Der Prototyp hatte 6 und 1. */
+export const DEFAULT_SETTINGS: Settings = { len: 100, board: '15x11', lvl: 8, ns: 1, neb: 3, nb: 1, gap: 1 };
 
 /** Wie `num(id, d, lo, hi)` im Prototyp: leere/ungültige Werte → Standard, dann begrenzen. */
 const num = (v: unknown, d: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, +(v as number) || d));
@@ -13,9 +14,9 @@ export function normalizeSettings(s: Partial<Settings> = {}): Settings {
   return {
     len: num(s.len, 100, 3, 300),
     board: (BOARDS as readonly string[]).includes(s.board as string) ? (s.board as string) : '15x11',
-    lvl: num(s.lvl, 6, 1, 10),
+    lvl: num(s.lvl, DEFAULT_SETTINGS.lvl, 1, 10),
     ns: num(s.ns, 1, 1, 4),
-    neb: num(s.neb, 1, 0, 4),
+    neb: s.neb === 0 ? 0 : num(s.neb, DEFAULT_SETTINGS.neb, 0, 4),
     nb: num(s.nb, 1, 1, 6),
     gap: num(s.gap, 1, 0.2, 5),
   };
@@ -45,7 +46,7 @@ export function diagnose(inv: Inventory, s: Settings, seed: number, now: () => n
     has = (k: string) => (inv[k] || 0) > 0;
   if (!has('start') && !has('start3')) return ['Kein Start im Bestand – trage „Start“ oder „Start 3-fach“ ein.'];
   if (!has('ziel')) return ['Kein Ziel im Bestand.'];
-  const tries: [string, number, string][] = [['gross', 20, 'große Höhensteine'], ['klein', 10, 'kleine Höhensteine'], ['kurve', 8, 'Kurven'], ['ziel', 1, 'Ziel'], ['trichter', 1, 'Trichter'], ['kurz', 4, 'kurze Schienen'], ['mittel', 4, 'mittlere Schienen'], ['lang', 4, 'lange Schienen']];
+  const tries: [string, number, string][] = [['gross', 20, 'große Höhensteine'], ['klein', 10, 'kleine Höhensteine'], ['kurve', 8, 'Kurven'], ['ziel', 1, 'Ziel'], ['trichter', 1, 'Trichter'], ['kurz', 4, 'kurze Schienen'], ['mittel', 4, 'mittlere Schienen'], ['lang', 4, 'lange Schienen'], ['turm', 4, 'Türme']];
   for (const [k, n, name] of tries) {
     const inv2 = { ...inv, [k]: (inv[k] || 0) + n };
     const L = generate(envFor(inv2, s, now, onProgress), seed, Math.min(s.len, 30), s.lvl, 1, 250);

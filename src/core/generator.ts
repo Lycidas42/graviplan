@@ -8,7 +8,7 @@
  */
 import { DIRS, hexD, inB, key, kq, m6, off2ax, type Board } from './board';
 import { baseH, ebCells, ebOf, ePillars, type Pillar } from './model';
-import { GN, MAXD, SMOM, TMOM, UP, momAfter, ports } from './rules';
+import { GN, MAXD, SMOM, TMOM, TURM_H, UP, durchStack, inHole, momAfter, ports, stack, type Stack } from './rules';
 import { rng } from './rng';
 import { simulate } from './simulate';
 import { usage } from './model';
@@ -65,6 +65,10 @@ interface State {
   used: Set<string>;
   open: Open[];
   n: number;
+  /** Was unter jedem gesetzten Element steht (für den Tausch gegen einen Turm mit Durchgang). */
+  stk: Map<string, Stack>;
+  /** Türme mit Durchgang, durch die schon eine Schiene führt. */
+  tunR: Set<string>;
 }
 
 type R = () => number;
@@ -103,12 +107,12 @@ type Cand =
   | { kind: 'finish'; w: number }
   | { kind: 'place'; g: number; d: number; type: ElType; rot: number; outs: number[]; w?: number };
 
-const mkState = (inv: Inventory): State => ({ inv: { ...inv }, ebenen: [], cells: new Map(), pil: new Map(), rails: [], over: new Map(), used: new Set(), open: [], n: 0 });
-const clone = (s: State): State => ({ inv: { ...s.inv }, ebenen: s.ebenen, cells: new Map(s.cells), pil: new Map(s.pil), rails: s.rails.slice(), over: new Map(s.over), used: new Set(s.used), open: s.open.slice(), n: s.n });
+const mkState = (inv: Inventory): State => ({ inv: { ...inv }, ebenen: [], cells: new Map(), pil: new Map(), rails: [], over: new Map(), used: new Set(), open: [], n: 0, stk: new Map(), tunR: new Set() });
+const clone = (s: State): State => ({ inv: { ...s.inv }, ebenen: s.ebenen, cells: new Map(s.cells), pil: new Map(s.pil), rails: s.rails.slice(), over: new Map(s.over), used: new Set(s.used), open: s.open.slice(), n: s.n, stk: new Map(s.stk), tunR: new Set(s.tunR) });
 
 /* Werkzeuge auf einem Bauzustand. Schienen dürfen über Felder führen, wenn darunter 1½ Ebenen Platz ist und keine andere Schiene auf ähnlicher Höhe kreuzt */
 function makeCtx(R: R, S: State, B: Board) {
-  const { inv, cells, rails, over, used, pil } = S;
+  const { inv, cells, rails, over, used, pil, stk, tunR } = S;
   const occd = (k: string) => cells.has(k);
   const take = (k: string, n = 1) => {
     inv[k] = (inv[k] || 0) - n;
@@ -122,16 +126,19 @@ function makeCtx(R: R, S: State, B: Board) {
     }
     if (h < b) return false;
     const s = h - b,
-      res = t === 'ziel' || t === 'start' || t === 'start3' ? 0 : 2;
-    return (inv.gross || 0) >= Math.floor(s / 2) + (res ? 1 : 0) && (inv.klein || 0) >= s % 2;
+      res = t === 'ziel' || t === 'start' || t === 'start3' ? 0 : 2,
+      st = stack(s, (inv.turm || 0) >= 1);
+    return (inv.gross || 0) >= st.gross + (res ? 1 : 0) && (inv.klein || 0) >= st.klein;
   };
   const place = (q: number, r: number, h: number, type: ElType, rot: number) => {
     take(type);
     if (type === 'trichter') take('faenger');
     else {
-      const s = h - baseH(S, q, r);
-      take('gross', Math.floor(s / 2));
-      take('klein', s % 2);
+      const st = stack(h - baseH(S, q, r), (inv.turm || 0) >= 1);
+      if (st.turm) take('turm', st.turm);
+      take('gross', st.gross);
+      take('klein', st.klein);
+      stk.set(key(q, r), st);
     }
     const k = key(q, r);
     cells.set(k, { k, q, r, h, el: { type, rot: m6(rot) } });
@@ -139,9 +146,16 @@ function makeCtx(R: R, S: State, B: Board) {
     return k;
   };
   const hasZ = () => (inv.ziel || 0) >= 1 || [...cells.values()].some((c) => c.el.type === 'ziel');
-  const overOK = (k: string, hh: number) => {
+  /** Darf eine Schiene in Richtung side auf Höhe hh durch einen Turm mit Durchgang unter c führen? */
+  const tunOK = (c: Cell, hh: number, side?: number) => {
+    if (side == null || tunR.has(c.k)) return false;
+    const b = baseH(S, c.q, c.r);
+    if (c.h - b < TURM_H || !inHole(hh - b)) return false;
+    return c.tun != null ? c.tun === side % 3 : (inv.durch || 0) >= 1;
+  };
+  const overOK = (k: string, hh: number, side?: number) => {
     const c = cells.get(k);
-    if (c && hh < c.h + 3) return false;
+    if (c && hh < c.h + 3 && !tunOK(c, hh, side)) return false;
     const [q, r] = kq(k),
       eb = ebOf(S, q, r);
     if (eb && hh < eb.h) return false;
@@ -152,19 +166,40 @@ function makeCtx(R: R, S: State, B: Board) {
     if (h < baseH(S, q, r)) return false;
     return (over.get(k) || []).every((x) => x >= h + 3);
   };
-  const addOver = (k: string, hh: number) => {
+  const addOver = (k: string, hh: number, side?: number) => {
     over.set(k, [...(over.get(k) || []), hh]);
+    const c = cells.get(k);
+    if (side == null || !c || hh >= c.h + 3) return;
+    // Schiene führt durch einen Turm mit Durchgang: Stapel tauschen, falls noch nicht geschehen
+    if (c.tun == null) {
+      const old = stk.get(k);
+      if (old) {
+        take('turm', -old.turm);
+        take('gross', -old.gross);
+        take('klein', -old.klein);
+      }
+      const ds = durchStack(c.h - baseH(S, c.q, c.r));
+      take('durch');
+      take('gross', ds.gross);
+      take('klein', ds.klein);
+      stk.set(k, ds);
+      cells.set(k, { ...c, tun: side % 3 });
+    }
+    tunR.add(k);
   };
   const midsFor = (q0: number, r0: number, side: number, g: number, h: number, d: number, avoid: Set<string> | null) => {
     const [dq, dr] = DIRS[side],
       m: string[] = [],
       mh: number[] = [];
+    let newTun = 0;
     for (let i = 1; i <= g; i++) {
       const mq = q0 + dq * i,
         mr = r0 + dr * i,
         mk = key(mq, mr),
         hh = h - (d * i) / (g + 1);
-      if (!inB(B, mq, mr) || !overOK(mk, hh) || (avoid && avoid.has(mk))) return null;
+      if (!inB(B, mq, mr) || !overOK(mk, hh, side) || (avoid && avoid.has(mk))) return null;
+      const c = cells.get(mk);
+      if (c && hh < c.h + 3 && c.tun == null && ++newTun > (inv.durch || 0)) return null;
       m.push(mk);
       mh.push(hh);
     }
@@ -193,7 +228,7 @@ function makeCtx(R: R, S: State, B: Board) {
   };
   const commitMerge = (fromK: string, side: number, m: Merge, o: Open | null) => {
     if (m.g) take(GN[m.g]);
-    m.mids.forEach((x, i) => addOver(x, m.midsH[i]));
+    m.mids.forEach((x, i) => addOver(x, m.midsH[i], side));
     used.add(m.tk + '|' + m.e);
     if (m.g) rails.push({ a: fromK, sa: side, b: m.tk, sb: m.e, g: m.g });
     if (m.cross) {
@@ -225,12 +260,13 @@ function makeCtx(R: R, S: State, B: Board) {
       return a;
     };
     const fits = (path: Step[]) => {
-      const need: Record<string, number> = { kurve: 0, kreuzung: 0, gross: 0, klein: 0, kurz: 0, mittel: 0, lang: 0 };
+      const need: Record<string, number> = { kurve: 0, kreuzung: 0, gross: 0, klein: 0, kurz: 0, mittel: 0, lang: 0, turm: 0 };
       path.forEach((s) => {
         need[s.t]++;
-        const sb = s.nh - baseH(S, s.xq, s.xr);
-        need.gross += Math.floor(sb / 2);
-        need.klein += sb % 2;
+        const st = stack(s.nh - baseH(S, s.xq, s.xr), (inv.turm || 0) > need.turm);
+        need.turm += st.turm;
+        need.gross += st.gross;
+        need.klein += st.klein;
         if (s.g) need[GN[s.g]]++;
       });
       return need;
@@ -269,7 +305,9 @@ function makeCtx(R: R, S: State, B: Board) {
           const nh = n.h - d;
           if (nh < 0 || !cellOK(xk, nh)) continue;
           const sb = nh - baseH(S, xq, xr);
-          if (sb < 0 || (inv.gross || 0) < need.gross + Math.floor(sb / 2) + 1 || (inv.klein || 0) < need.klein + (sb % 2)) continue;
+          if (sb < 0) continue;
+          const sst = stack(sb, (inv.turm || 0) > need.turm);
+          if ((inv.gross || 0) < need.gross + sst.gross + 1 || (inv.klein || 0) < need.klein + sst.klein) continue;
           const mm = midsFor(n.q, n.r, n.side, g, n.h, d, avoid);
           if (!mm) continue;
           const opts: ['kurve' | 'kreuzung', number, number][] = [];
@@ -289,7 +327,7 @@ function makeCtx(R: R, S: State, B: Board) {
     if (!found) return false;
     found.path.forEach((s) => {
       if (s.g) take(GN[s.g]);
-      s.mids.forEach((x, i) => addOver(x, s.midsH[i]));
+      s.mids.forEach((x, i) => addOver(x, s.midsH[i], s.fs));
       place(s.xq, s.xr, s.nh, s.t, s.rot);
       used.add(s.xk + '|' + s.e);
       used.add(s.xk + '|' + s.x);
@@ -309,7 +347,7 @@ function genCands(R: R, S: State, target: number, balls: number): Cand[] {
     hasGoal = [...S.cells.values()].some((c) => c.el.type === 'ziel' || c.el.type === 'trichter'),
     mustEnd = S.n >= target || o.len >= o.per * 1.5,
     endOK = mustEnd || o.len >= Math.max(2, o.per * 0.6) || (hasGoal && o.len >= 2 && o.len >= o.per * 0.3);
-  const stoneLeft = (S.inv.gross || 0) * 2 + (S.inv.klein || 0),
+  const stoneLeft = (S.inv.gross || 0) * 2 + (S.inv.klein || 0) + (S.inv.turm || 0) * TURM_H,
     hc = S.cells.get(o.k)!;
   const goals = [...S.cells.values()].filter((c) => c.el.type === 'ziel' || c.el.type === 'trichter'),
     needGoal = goals.length > 0 && (S.inv.ziel || 0) < 1,
@@ -416,7 +454,7 @@ function tryMove(R: R, S: State, B: Board, cand: Cand): boolean {
     return false;
   S.open.shift();
   if (g) X.take(GN[g]);
-  mm.m.forEach((x, i) => X.addOver(x, mm.mh[i]));
+  mm.m.forEach((x, i) => X.addOver(x, mm.mh[i], o.side));
   X.place(tq, tr, nh, type, rot);
   S.used.add(tk + '|' + e);
   outs.forEach((x) => S.used.add(tk + '|' + x));
@@ -505,11 +543,18 @@ function dfsBuild(R: R, env: GenEnv, inv: Inventory, target: number, H: number, 
       const e: Ebene = { q, r, k: key(q, r), h: He };
       if (!ebCells(e).every(([a, b]) => inB(B, a, b)) || S0.ebenen.some((f) => hexD(q, r, f.q, f.r) <= 4)) continue;
       if (ePillars(e).some((p) => S0.cells.has(p.k)) || [...S0.cells.values()].some((c) => hexD(c.q, c.r, q, r) <= 2 && c.h < He)) continue;
-      if ((S0.inv.gross || 0) < 3 * Math.floor(He / 2) + 4 || (S0.inv.klein || 0) < 3 * (He % 2)) continue;
+      // Ein Turm unter einem Feld bleibt nur gültig, wenn der Stapel über der neuen Ebene noch hoch genug ist
+      if ([...S0.cells.values()].some((c) => { const st = S0.stk.get(c.k); return !!st && !!(st.turm || st.durch) && hexD(c.q, c.r, q, r) <= 2 && c.h - He < TURM_H; })) continue;
+      // Säulen: Türme zuerst, sofern frei und die Ebene hoch genug liegt
+      const tUse = He >= TURM_H ? Math.min(3, S0.inv.turm || 0) : 0,
+        pg = 3 * Math.floor(He / 2) - (tUse * TURM_H) / 2,
+        pk = 3 * (He % 2);
+      if ((S0.inv.gross || 0) < pg + 4 || (S0.inv.klein || 0) < pk) continue;
       S0.ebenen = [...S0.ebenen, e];
       X.take('ebene');
-      X.take('gross', 3 * Math.floor(He / 2));
-      X.take('klein', 3 * (He % 2));
+      X.take('gross', pg);
+      X.take('klein', pk);
+      if (tUse) X.take('turm', tUse);
       ePillars(e).forEach((p) => S0.pil.set(p.k, p));
       break;
     }
@@ -576,7 +621,7 @@ export function generate(env: GenEnv, seed: number, target: number, lvl: number,
           const e = ebOf(L, c.q, c.r);
           return e && c.h >= e.h;
         }).length,
-        stones = Object.entries(usage(L)).reduce((a, [k, v]) => a + (k === 'gross' || k === 'klein' ? v : 0), 0);
+        stones = Object.entries(usage(L, inv)).reduce((a, [k, v]) => a + (k === 'gross' || k === 'klein' ? v : 0), 0);
       const sc = L.ns * 1000 - sim.meets.length * 300 - (sim.balls.length - okb) * 500 - Math.abs(target - L.n) * 10 + H * 0.5 + shared * 150 + onE * 6 - stones * 0.5;
       L.H = H;
       L.good = L.ns === want && !sim.meets.length && okb === sim.balls.length;
