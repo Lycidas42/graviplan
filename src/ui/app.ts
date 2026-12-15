@@ -601,7 +601,8 @@ export function start() {
       }
     });
   }
-  $('leg').innerHTML = [['start', 'Start'], ['kurve', 'Kurve'], ['kreuzung', 'Kreuzung'], ['weiche', 'Weiche'], ['kanone', 'Magnetkanone'], ['trichter', 'Trichter/Fänger'], ['ziel', 'Ziel']].map(([k, n]) => '<span><i style="background:' + COL[k] + '"></i>' + n + '</span>').join('');
+  $('leg').innerHTML = [['start', 'Start'], ['kurve', 'Kurve'], ['kreuzung', 'Kreuzung'], ['weiche', 'Weiche'], ['kanone', 'Magnetkanone'], ['trichter', 'Trichter/Fänger'], ['ziel', 'Ziel']].map(([k, n]) => '<span><i style="background:' + COL[k] + '"></i>' + n + '</span>').join('')
+    + '<span class="lt"><b>T</b> Turm · <b>D</b> Turm mit Durchgang · <b>G</b> großer · <b>K</b> kleiner Höhenstein</span><span class="lt">Schienen: <b>K</b> kurz · <b>M</b> mittel · <b>L</b> lang</span>';
   {
     const btn = $('theme'),
       apply = (t: 'light' | 'dark') => {

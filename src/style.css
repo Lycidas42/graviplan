@@ -140,3 +140,4 @@ details>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .parts button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--bg)}
 .parts button[aria-pressed=true]::before{content:"✓ "}
 .parts .all{font-weight:800}
+.leg .lt{color:var(--mute)}.leg .lt b{color:var(--ink)}
