@@ -143,3 +143,4 @@ details>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .leg .lt{color:var(--mute)}.leg .lt b{color:var(--ink)}
 .iso-cl{font-size:8px;text-anchor:middle;fill:var(--mute);opacity:.8}
 .plate{fill:none;stroke:light-dark(#8a8a8a,#777);stroke-width:2;pointer-events:none}
+.views svg{aspect-ratio:3/2;height:auto}
