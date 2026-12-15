@@ -629,10 +629,13 @@ export function generate(env: GenEnv, seed: number, target: number, lvl: number,
         }).length,
         stones = Object.entries(usage(L, inv)).reduce((a, [k, v]) => a + (k === 'gross' || k === 'klein' ? v : 0), 0);
       const sc = L.ns * 1000 - sim.meets.length * 300 - (sim.balls.length - okb) * 500 - Math.abs(target - L.n) * 10 + H * 0.5 + shared * 150 + onE * 6 - stones * 0.5;
+      // Starthöhe einhalten (Nico, 2026-12-15): über 6 Ebenen kostet jede halbe Ebene unter der Starthöhe deutlich Punkte,
+      // damit die Bahn nur bei Teilemangel niedriger startet. Bis 6 Ebenen wie im Prototyp.
+      const keepH = lvl > 6 ? (lvl * 2 - H) * 40 : 0;
       L.H = H;
       L.good = L.ns === want && !sim.meets.length && okb === sim.balls.length;
-      if (sc > bs) {
-        bs = sc;
+      if (sc - keepH > bs) {
+        bs = sc - keepH;
         best = L;
       }
       if (env.onProgress) env.onProgress({ H, tries: ++tries, bestN: (best as Layout).n, good: !!(best as Layout).good, target });
