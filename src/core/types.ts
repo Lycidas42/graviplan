@@ -65,7 +65,7 @@ export interface Layout {
 export interface Settings {
   /** Gewünschte Anzahl Elemente, 3–300. */
   len: number;
-  /** Brett "9x7", "12x9" oder "15x11". */
+  /** Brett "9x7", "12x9", "15x11" oder "15x12" (2 × 3 Bodenplatten). */
   board: string;
   /** Starthöhe in Ebenen, 1–10. */
   lvl: number;

@@ -5,7 +5,7 @@ import { generate, type GenEnv, type GenProgress } from './generator';
 import type { ElType, Inventory, Layout, Settings } from './types';
 
 /** Standard der App: Starthöhe 8 (Türme mit 7 Ebenen werden nutzbar), 3 Ebenen. Der Prototyp hatte 6 und 1. */
-export const DEFAULT_SETTINGS: Settings = { len: 100, board: '15x11', lvl: 8, ns: 1, neb: 3, nb: 1, gap: 1 };
+export const DEFAULT_SETTINGS: Settings = { len: 100, board: '15x12', lvl: 8, ns: 1, neb: 3, nb: 1, gap: 1 };
 
 /** Wie `num(id, d, lo, hi)` im Prototyp: leere/ungültige Werte → Standard, dann begrenzen. */
 const num = (v: unknown, d: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, +(v as number) || d));
@@ -13,7 +13,7 @@ const num = (v: unknown, d: number, lo: number, hi: number) => Math.max(lo, Math
 export function normalizeSettings(s: Partial<Settings> = {}): Settings {
   return {
     len: num(s.len, 100, 3, 300),
-    board: (BOARDS as readonly string[]).includes(s.board as string) ? (s.board as string) : '15x11',
+    board: (BOARDS as readonly string[]).includes(s.board as string) ? (s.board as string) : DEFAULT_SETTINGS.board,
     lvl: num(s.lvl, DEFAULT_SETTINGS.lvl, 1, 10),
     ns: num(s.ns, 1, 1, 4),
     neb: s.neb === 0 ? 0 : num(s.neb, DEFAULT_SETTINGS.neb, 0, 4),
