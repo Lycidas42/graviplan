@@ -4,38 +4,90 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#e4002b">
-<meta name="description" content="Kugelbahn-Planer: erzeugt aus deinem Teilebestand Bahnen, prüft und simuliert sie.">
+<meta name="description" content="Kugelbahn-Planer: erzeugt aus deinem Teilebestand Bahnen, prüft und simuliert sie und zeigt eine Bauanleitung.">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<title>Graviplan · Testseite</title>
+<title>Graviplan</title>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <h1>Graviplan</h1>
-    <p>Testseite für den Kern: erzeugt eine Bahn mit fester Nummer (Seed) und zeigt sie als Draufsicht. Die eigentliche Oberfläche folgt in Phase 3.</p>
-  </header>
-  <form id="f" class="ctl">
-    <label>Bahn Nr. <input type="number" id="seed" min="0" max="999999" value="42"></label>
-    <label>Bestand <select id="inv"><option value="starter">Starter-Set</option><option value="nico">Nicos Bestand</option></select></label>
-    <label>Elemente <input type="number" id="len" min="3" max="300" value="100"></label>
-    <label>Brett <select id="board"><option value="9x7">klein 9×7</option><option value="12x9">mittel 12×9</option><option value="15x11" selected>groß 15×11</option></select></label>
-    <label>Starthöhe <input type="number" id="lvl" min="1" max="10" value="6"></label>
-    <label>Starts <input type="number" id="ns" min="1" max="4" value="1"></label>
-    <label>Ebenen <input type="number" id="neb" min="0" max="4" value="1"></label>
-    <label>Durchgänge <input type="number" id="nb" min="1" max="6" value="1"></label>
-    <button class="pri" type="submit">Bahn erzeugen</button>
-    <button type="button" id="rnd">Zufällige Nummer</button>
-  </form>
-  <div id="verdict" class="verdict" role="status"></div>
-  <div class="board"><svg id="svg" role="img" aria-label="Bahn auf Hex-Raster, Draufsicht"></svg></div>
-  <p class="hint" id="info"></p>
-  <h2>Kugeln</h2>
-  <ul class="balls" id="balls"></ul>
-  <h2>Prüfung</h2>
-  <ul class="iss" id="iss"></ul>
-  <details><summary>Bahn als Text (Format v1)</summary><textarea id="json" rows="4" readonly></textarea></details>
-  <footer><p class="hint">Kompatibel mit GraviTrax, kein offizielles Produkt von Ravensburger. <span id="ver"></span></p></footer>
+<header>
+  <h1>Graviplan</h1>
+  <p>Kugelbahn-Planer: erzeugt aus deinem Teilebestand eine Bahn, prüft sie und lässt mehrere Kugeln gleichzeitig durchlaufen. Regeln vereinfacht.</p>
+</header>
+<div id="verdict" class="verdict"></div>
+<div class="main">
+  <div>
+    <div class="board"><div id="stats"></div><svg id="svg" role="img" aria-label="Bahn auf Hex-Raster, Draufsicht"></svg></div>
+    <div class="ctl">
+      <button class="pri" id="run">Kugeln starten</button>
+      <button id="gen">Neue Bahn</button>
+      <span id="clock"></span>
+    </div>
+    <div class="busy" id="busy" hidden role="status"><span id="busytxt">Suche läuft …</span><progress id="busybar" max="1"></progress><button id="cancel">Abbrechen</button></div>
+    <div class="ctl">
+      <label>Elemente <input type="number" id="len" min="3" max="300" value="100"></label>
+      <label>Brett <select id="board"><option value="9x7">klein 9×7</option><option value="12x9">mittel 12×9</option><option value="15x11" selected>groß 15×11</option></select></label>
+      <label>Starthöhe <input type="number" id="lvl" min="1" max="10" value="6"></label>
+      <label>Starts <input type="number" id="ns" min="1" max="4" value="1"></label>
+      <label>Ebenen <input type="number" id="neb" min="0" max="4" value="1"></label>
+      <label>Durchgänge je Start <input type="number" id="nb" min="1" max="6" value="1"></label>
+      <label>Abstand s <input type="number" id="gap" min="0.2" max="5" step="0.1" value="1"></label>
+    </div>
+    <p class="hint">„Elemente“ zählt die Bahnelemente (Start, Kurven, Weichen …), ohne Schienen und Höhensteine.</p>
+    <p class="hint" id="seedinfo"></p>
+    <div id="startwarn"></div>
+    <div class="edit" id="edit"></div>
+    <div class="edit" id="savebox"><b>Bahnen speichern</b>
+      <div class="ctl"><input id="tname" placeholder="Name der Bahn" maxlength="60" style="flex:1;min-width:140px" aria-label="Name der Bahn"><button id="tsave" class="pri">Speichern</button></div>
+      <p class="hint" id="tinfo">Gespeichert wird in diesem Browser.</p>
+      <ul class="tl" id="tlist"></ul>
+      <details><summary>Als Text teilen oder laden</summary><textarea id="ttxt" rows="3" style="width:100%;font:13px/1.4 monospace" aria-label="Bahn als Text"></textarea><div class="ctl"><button id="tcopy">Aktuelle Bahn als Text</button><button id="tload">Text laden</button></div></details>
+    </div>
+  </div>
+  <div>
+    <h2 style="margin-top:0">Simulation</h2>
+    <ul class="balls" id="balls"></ul>
+    <svg id="prof" aria-label="Höhenprofil Kugel 1"></svg>
+    <p class="hint">Höhenprofil der ersten Kugel, in Ebenen.</p>
+    <h2>Prüfung</h2>
+    <ul class="iss" id="iss"></ul>
+  </div>
+</div>
+<h2>Bauanleitung</h2>
+<div class="bv" tabindex="0" id="bv" aria-label="Bauanleitung, mit Pfeiltasten blättern">
+  <div class="rotc"><span>Ansicht drehen</span><button id="rl" aria-label="Ansicht nach links drehen">↺</button><button id="rr" aria-label="Ansicht nach rechts drehen">↻</button></div>
+  <div class="views"><svg id="iso" role="img" aria-label="3D-Ansicht des aktuellen Bauschritts"></svg><svg id="top2" role="img" aria-label="Draufsicht des aktuellen Bauschritts"></svg></div>
+  <div class="leg" id="leg"></div>
+  <p id="cap"></p>
+  <div class="bvc"><button id="prev">Zurück</button><select id="stepsel" aria-label="Bauschritt wählen"></select><button id="next" class="pri">Weiter</button></div>
+</div>
+<p class="hint">Der rote Pfeil zeigt nach Norden. Rot umrandet = in diesem Schritt neu. Feldnamen wie in der Draufsicht oben. Zum Drehen auch über die Ansicht wischen.</p>
+<details><summary>Anleitung als Liste</summary><div class="steps" id="steps"></div></details>
+<h2>Dein Teilebestand</h2>
+<p class="hint">Stückzahlen je Teil. Voreinstellung: GraviTrax Starter-Set, geschätzt – bitte mit deinen Teilen abgleichen. Für mehrere Starts den Bestand „Start“ erhöhen. Änderungen bleiben in diesem Browser gespeichert.</p>
+<div id="invsum"></div>
+<table id="use" style="margin-top:12px"></table>
+<details><summary>Bestand bearbeiten</summary>
+<div class="inv" id="inv"></div>
+<div class="ctl"><button id="preset">Auf Starter-Set zurücksetzen</button><button id="invcopy">Bestand als Text kopieren</button></div>
+<textarea id="invtxt" readonly rows="3" style="width:100%;margin-top:8px;font:13px/1.4 monospace;display:none"></textarea>
+</details>
+
+<h2>Annahmen</h2>
+<ul style="font-size:15px;padding-left:20px;margin:0">
+  <li>Höhen in halben Ebenen: großer Höhenstein = 1 Ebene, kleiner = ½. Die Elemente stehen direkt auf den Höhensteinen.</li>
+  <li>Schienen überspringen 1, 2 oder 3 Felder (kurz, mittel, lang). Sie dürfen flach liegen, solange die Kugel genug Schwung hat; Gefälle höchstens 1½, 2 bzw. 2½ Ebenen. Nach der Magnetkanone darf die Schiene flach liegen oder bis zu 3 Ebenen ansteigen.</li>
+  <li>Start 3-fach: Ausgänge im 120°-Abstand, gibt pro Durchgang drei Kugeln gleichzeitig ab, eine je Richtung. „Durchgänge je Start“ zählt bei ihm also jeweils drei Kugeln.</li>
+  <li>Direkt benachbarte Elemente verbinden sich nur auf gleicher Höhe.</li>
+  <li>Kurve: 60°-Knick. Weiche: Eingang hinten, Ausgänge abwechselnd links und rechts – in der Reihenfolge, in der die Kugeln ankommen. Kreuzung: zwei gerade Wege – der Generator nutzt beide, sodass sich zwei Bahnabschnitte dort treffen können. Trichter und Ziel nehmen Kugeln von mehreren Seiten auf, so können Abschnitte zusammenlaufen. Unter dem Trichter bleibt das Feld frei: Die Kugel fällt senkrecht in einen Fänger auf der Platte und rollt von dort weiter. Eine transparente Ebene deckt 19 Felder ab (Mitte plus zwei Ringe) und liegt auf drei gleich hohen Säulen an jeder zweiten Ecke. Elemente auf der Ebene brauchen nur noch die Höhensteine über der Ebene. Der Trichter sitzt direkt in der Ebene, darunter steht der Fänger auf der Platte. Unter einer Ebene zu bauen geht noch nicht. Die Magnetkanone setzt voraus, dass sie vorab mit Kugeln geladen ist.</li>
+  <li>Schwung: Gefälle auf einer Schiene bringt Schwung (je halbe Ebene mehr), die Schienenlänge kostet etwas. Die Magnetkanone gibt vollen Schwung, der Start mittleren, nach dem Trichter ist kaum Schwung übrig, weil die Kugel senkrecht fällt. Flache Strecken zehren ihn auf – Kurven und Weichen am stärksten, gerade Elemente wie die Kreuzung weniger, flache Schienen am wenigsten. Abwechselnd Element und mittlere oder lange Schiene schafft die Kugel so etwa 3–4 Paare mit Kurven, mit geraden Elementen mehr. Steigung nach der Kanone kostet zusätzlich Schwung.</li>
+  <li>Alle Kugeln rollen mit gleicher Geschwindigkeit. Treffen zwei innerhalb von 0,35 s am selben Element ein (außer im Ziel), gilt das als Zusammenstoß.</li>
+  <li>Schienen dürfen über belegte Felder führen, wenn sie mindestens 1½ Ebenen über dem Element darunter liegen. Kreuzen sich zwei Schienen über einem Feld, brauchen sie ebenfalls 1½ Ebenen Abstand.</li>
+  <li>Keine echte Physik: Die Kugel folgt dem berechneten Pfad. Geschwindigkeit, Sprünge und Magnetkraft sind nur als Regeln abgebildet.</li>
+</ul>
+
+<footer><p class="hint">Kompatibel mit GraviTrax, kein offizielles Produkt von Ravensburger. <span id="ver"></span></p></footer>
 </div>
 <script type="module" src="/src/main.ts"></script>
 </body>

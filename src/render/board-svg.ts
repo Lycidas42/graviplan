@@ -8,14 +8,10 @@ import { GN, LET, ports } from '../core/rules';
 import type { SimResult } from '../core/simulate';
 import type { Issue, Layout } from '../core/types';
 
-export const COL: Record<string, string> = { start: '#2e9e4f', start3: '#2e9e4f', kurve: '#f2a900', kreuzung: '#1f7fd6', weiche: '#8e44ad', kanone: '#d6452b', trichter: '#13a3b5', ziel: '#3a3a3a', saeule: '#9a9a9a' };
+import { COL, f1, ptsStr, shade, shadeL } from './common';
 
-const f1 = (n: number) => n.toFixed(1);
-const ptsStr = (a: [number, number][]) => a.map((p) => f1(p[0]) + ',' + f1(p[1])).join(' ');
-export const shadeL = (h: number) => Math.max(38, 94 - h * 3.6);
-export const shade = (h: number) => 'hsl(0 0% ' + shadeL(h) + '%)';
-
-export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Board): { viewBox: string; body: string } {
+/** sel = ausgewähltes Feld. Felder tragen data-k für Klicks; am Ende steht <g id="bls"> für die Kugeln. */
+export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Board, sel: string | null = null): { viewBox: string; body: string } {
   const { w, h } = boardSize(board);
   const bad = new Set<string>(),
     badR = new Set<number>();
@@ -40,10 +36,10 @@ export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Boar
         [x, y] = px(q, r);
       if (pl) {
         const tc = shadeL(pl.h) < 60 ? '#fff' : '#111';
-        s += '<polygon class="hx on" points="' + ptsStr(corners(x, y)) + '" style="fill:' + shade(pl.h) + ';stroke-dasharray:3 2"/><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y - 2) + '">Säule</text><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y + 9) + '">' + fmt(pl.h) + '</text>';
+        s += '<polygon class="hx on' + (sel === k ? ' sel' : '') + '" data-k="' + k + '" points="' + ptsStr(corners(x, y)) + '" style="fill:' + shade(pl.h) + ';stroke-dasharray:3 2"/><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y - 2) + '">Säule</text><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y + 9) + '">' + fmt(pl.h) + '</text>';
         continue;
       }
-      s += '<polygon class="hx' + (cell ? ' on' : '') + (bad.has(k) ? ' bad' : '') + '" points="' + ptsStr(corners(x, y)) + '"' + (cell ? ' style="fill:' + shade(cell.h) + '"' : '') + '/>';
+      s += '<polygon class="hx' + (cell ? ' on' : '') + (bad.has(k) ? ' bad' : '') + (sel === k ? ' sel' : '') + '" data-k="' + k + '" points="' + ptsStr(corners(x, y)) + '"' + (cell ? ' style="fill:' + shade(cell.h) + '"' : '') + '/>';
       if (!cell) s += '<text class="cl" x="' + f1(x) + '" y="' + f1(y + 3) + '">' + lab(q, r) + '</text>';
       else {
         const t = cell.el.type;
@@ -75,6 +71,6 @@ export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Boar
         .join(''),
     )
     .join('');
-  return { viewBox: '0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0), body: s + eo + rl + g };
+  return { viewBox: '0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0), body: s + eo + rl + g + '<g id="bls"></g>' };
 }
 

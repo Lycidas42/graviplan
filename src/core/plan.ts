@@ -1,7 +1,7 @@
 /** Ablauf „Neue Bahn“ des Prototyps (newTrack, diagnose) ohne DOM. */
 import { BOARDS, parseBoard } from './board';
 import { evaluate, type Evaluation } from './check';
-import { generate, type GenEnv } from './generator';
+import { generate, type GenEnv, type GenProgress } from './generator';
 import type { ElType, Inventory, Layout, Settings } from './types';
 
 export const DEFAULT_SETTINGS: Settings = { len: 100, board: '15x11', lvl: 6, ns: 1, neb: 1, nb: 1, gap: 1 };
@@ -26,6 +26,8 @@ const defaultNow = () => performance.now();
 export interface PlanOptions {
   /** Uhr in ms für das Zeitbudget des Generators. Standard `performance.now`. */
   now?: () => number;
+  /** Zwischenstände für die Anzeige; `stage` sagt, welcher Schritt läuft. */
+  onProgress?: (p: GenProgress & { stage: 'suche' | 'kuerzer' | 'notbahn' | 'diagnose' }) => void;
 }
 
 export interface Plan {
@@ -35,10 +37,10 @@ export interface Plan {
   settings: Settings;
 }
 
-const envFor = (inv: Inventory, s: Settings, now: () => number): GenEnv => ({ inv, board: parseBoard(s.board), nb: s.nb, neb: s.neb, gap: s.gap, now });
+const envFor = (inv: Inventory, s: Settings, now: () => number, onProgress?: GenEnv['onProgress']): GenEnv => ({ inv, board: parseBoard(s.board), nb: s.nb, neb: s.neb, gap: s.gap, now, onProgress });
 
 /** Was bräuchte es mehr? Probiert kurze Bahnen mit zusätzlichen Teilen. */
-export function diagnose(inv: Inventory, s: Settings, seed: number, now: () => number = defaultNow): string[] {
+export function diagnose(inv: Inventory, s: Settings, seed: number, now: () => number = defaultNow, onProgress?: GenEnv['onProgress']): string[] {
   const r: string[] = [],
     has = (k: string) => (inv[k] || 0) > 0;
   if (!has('start') && !has('start3')) return ['Kein Start im Bestand – trage „Start“ oder „Start 3-fach“ ein.'];
@@ -46,7 +48,7 @@ export function diagnose(inv: Inventory, s: Settings, seed: number, now: () => n
   const tries: [string, number, string][] = [['gross', 20, 'große Höhensteine'], ['klein', 10, 'kleine Höhensteine'], ['kurve', 8, 'Kurven'], ['ziel', 1, 'Ziel'], ['trichter', 1, 'Trichter'], ['kurz', 4, 'kurze Schienen'], ['mittel', 4, 'mittlere Schienen'], ['lang', 4, 'lange Schienen']];
   for (const [k, n, name] of tries) {
     const inv2 = { ...inv, [k]: (inv[k] || 0) + n };
-    const L = generate(envFor(inv2, s, now), seed, Math.min(s.len, 30), s.lvl, 1, 250);
+    const L = generate(envFor(inv2, s, now, onProgress), seed, Math.min(s.len, 30), s.lvl, 1, 250);
     if (L.cells.size) r.push('mehr ' + name);
   }
   return r.length ? ['Es würde klappen mit: ' + r.join(', ') + '. Oder „Elemente“ verringern.'] : ['Auch mit mehr Teilen fand sich keine Bahn – „Elemente“ oder „Starthöhe“ verringern.'];
@@ -56,7 +58,8 @@ export function diagnose(inv: Inventory, s: Settings, seed: number, now: () => n
 export function planTrack(inv: Inventory, settings: Partial<Settings>, seed: number, opts: PlanOptions = {}): Plan {
   const s = normalizeSettings(settings),
     now = opts.now || defaultNow,
-    env = envFor(inv, s, now),
+    report = (stage: 'suche' | 'kuerzer' | 'notbahn' | 'diagnose') => (opts.onProgress ? (p: GenProgress) => opts.onProgress!({ ...p, stage }) : undefined),
+    env = envFor(inv, s, now, report('suche')),
     B = env.board;
   const want = s.len,
     EL: ElType[] = ['start', 'start3', 'kurve', 'weiche', 'kreuzung', 'kanone', 'trichter', 'ziel'],
@@ -65,14 +68,14 @@ export function planTrack(inv: Inventory, settings: Partial<Settings>, seed: num
     target = Math.max(3, Math.min(want, capB, capC));
   let L = generate(env, seed, target, s.lvl, s.ns, target > 30 ? 2200 : 2000);
   if (!L.cells.size) {
-    L = generate(env, seed + 1, Math.max(3, Math.ceil(target / 2)), s.lvl, s.ns, 1500);
+    L = generate({ ...env, onProgress: report('kuerzer') }, seed + 1, Math.max(3, Math.ceil(target / 2)), s.lvl, s.ns, 1500);
     L.shrunk = true;
   }
   if (!L.cells.size) {
-    L = generate(env, seed + 2, 6, s.lvl, 1, 1500);
+    L = generate({ ...env, onProgress: report('notbahn') }, seed + 2, 6, s.lvl, 1, 1500);
     L.shrunk = true;
   }
-  const diag = L.cells.size ? [] : diagnose(inv, s, seed, now);
+  const diag = L.cells.size ? [] : diagnose(inv, s, seed, now, report('diagnose'));
   L.want = want;
   L.target = target;
   L.lim = want > target ? (capB <= capC ? 'Bahnelemente im Bestand (' + capB + ')' : 'Brettgröße (' + B.cols + '×' + B.rows + ' Felder)') : '';
