@@ -23,6 +23,11 @@ const num0 = (id: string, d: number, lo: number, hi: number) => {
 };
 const settingsFromInputs = (): Settings => ({ len: num('len', 100, 3, 300), board: inp('board').value, lvl: num('lvl', 8, 1, 10), ns: num('ns', 1, 1, 4), neb: num0('neb', 3, 0, 4), nb: num('nb', 1, 1, 6), gap: num('gap', 1, 0.2, 5) });
 const boardNow = () => parseBoard(inp('board').value);
+/** Brett setzen; alte Bahnen auf 15×11 (nicht mehr wählbar, passt nicht zu den Bodenplatten) laufen auf 15×12. */
+const setBoard = (b: string) => {
+  const sel = inp('board') as unknown as HTMLSelectElement;
+  sel.value = [...sel.options].some((o) => o.value === b) ? b : '15x12';
+};
 
 const INV_KEY = 'gtx-inv',
   TRACKS_KEY = 'gtx-tracks';
@@ -403,7 +408,7 @@ let DELP: string | null = null;
 const ser = () => serialize(LAY, settingsFromInputs());
 function deser(o: unknown) {
   const { layout, settings } = deserialize(o);
-  inp('board').value = settings.board as string;
+  setBoard(settings.board as string);
   (['len', 'lvl', 'ns', 'neb', 'nb', 'gap'] as const).forEach((k) => {
     if (settings[k] != null) inp(k).value = String(settings[k]);
   });
@@ -535,7 +540,7 @@ export function start() {
     try {
       const { inv, settings } = parseInventoryText($<HTMLTextAreaElement>('invtxt').value);
       INV = inv;
-      if (settings.board) inp('board').value = settings.board;
+      if (settings.board) setBoard(settings.board);
       (['len', 'lvl', 'ns', 'neb', 'nb'] as const).forEach((k) => {
         if (settings[k] != null && Number.isFinite(settings[k])) inp(k).value = String(settings[k]);
       });

@@ -10,7 +10,7 @@ export const W3 = Math.sqrt(3);
 export const PADX = (S * W3) / 2 + 6;
 export const PADY = S + 6;
 
-export const BOARDS = ['9x7', '12x9', '15x11'] as const;
+export const BOARDS = ['9x7', '12x9', '15x11', '15x12'] as const;
 
 export interface Board {
   cols: number;
