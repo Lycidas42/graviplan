@@ -2,7 +2,7 @@
 
 Kugelbahn-Planer als PWA: schlägt aus dem eigenen Teilebestand Bahnen vor, prüft und simuliert sie und erzeugt eine grafische Bauanleitung. Kompatibel mit GraviTrax, kein offizielles Produkt von Ravensburger.
 
-- App: https://lycidas42.github.io/graviplan/ (derzeit eine Testseite für den Kern)
+- App: https://lycidas42.github.io/graviplan/
 - Übergabe mit Regeln, Datenformaten und Phasenplan: [docs/uebergabe.md](docs/uebergabe.md)
 - Ursprünglicher Prototyp (Stand 14.12.2026, unverändert als Referenz): [prototype/index.html](prototype/index.html)
 
@@ -11,8 +11,10 @@ Kugelbahn-Planer als PWA: schlägt aus dem eigenen Teilebestand Bahnen vor, prü
 | Pfad | Inhalt |
 | --- | --- |
 | `src/core/` | Kern ohne DOM: Raster (`board`), Regeln und Schwung (`rules`), Ebenen und Teileverbrauch (`model`), Prüfung (`check`), Simulation (`simulate`), Generator (`generator`), Ablauf „Neue Bahn“ mit Diagnose (`plan`), Bahn-JSON v1 (`serialize`) |
-| `src/render/` | Draufsicht als SVG-Text |
-| `src/main.ts`, `index.html` | Testseite |
+| `src/core/steps.ts` | Schritte der Bauanleitung |
+| `src/render/` | SVG als Text: Draufsicht (`board-svg`), Bauanleitung 3D und 2D (`build-svg`) |
+| `src/worker/` | Generator im Web Worker, meldet Zwischenstände |
+| `src/ui/` | Oberfläche (`app.ts`) und Worker-Anbindung mit Abbrechen (`gen-client.ts`) |
 | `tests/` | Vitest: Gleichheit mit dem Prototyp, Testfälle der Übergabe, Regeltests |
 | `tools/` | `prototype-fixtures.mjs` (Vergleichswerte aus dem Prototyp), `icons.mjs` (PWA-Icons) |
 

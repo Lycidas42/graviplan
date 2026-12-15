@@ -25,6 +25,24 @@ export interface GenEnv {
   gap: number;
   /** Uhr in ms, Standard `performance.now`. */
   now: () => number;
+  /**
+   * Zwischenstand nach jedem Suchversuch. Darf die Uhr nicht benutzen und ändert nichts am
+   * Ergebnis; dient nur der Anzeige (Web Worker).
+   */
+  onProgress?: (p: GenProgress) => void;
+}
+
+export interface GenProgress {
+  /** Starthöhe, die gerade probiert wird (hE). */
+  H: number;
+  /** Bisherige Versuche in diesem generate-Aufruf. */
+  tries: number;
+  /** Elemente der bisher besten Bahn (0 = noch keine). */
+  bestN: number;
+  /** Die beste Bahn funktioniert. */
+  good: boolean;
+  /** Gewünschte Elemente. */
+  target: number;
 }
 
 interface Open {
@@ -542,7 +560,8 @@ export function generate(env: GenEnv, seed: number, target: number, lvl: number,
     per = env.nb,
     gap = env.gap;
   let best: Layout | null = null,
-    bs = -1e9;
+    bs = -1e9,
+    tries = 0;
   const t0 = now(),
     wantX = (inv.kreuzung || 0) > 0 && (want > 1 || (inv.start3 || 0) > 0);
   for (let H = lvl * 2; H >= 2 && now() - t0 < budget && !(best && (best as Layout).good && (best as Layout).n >= target * 0.9); H -= 2) {
@@ -565,6 +584,7 @@ export function generate(env: GenEnv, seed: number, target: number, lvl: number,
         bs = sc;
         best = L;
       }
+      if (env.onProgress) env.onProgress({ H, tries: ++tries, bestN: (best as Layout).n, good: !!(best as Layout).good, target });
       if (L.good && L.n >= target * 0.9 && (shared || !wantX || now() - t0 > budget * 0.4)) break;
     }
   }
