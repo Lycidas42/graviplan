@@ -7,6 +7,7 @@ import { ebCells as ebCellsOf, ebOf, endH, isT, pillarStack, pillars, stackLabel
 import { GN, LET, ports } from '../core/rules';
 import { stepParts, type BuildStep } from '../core/steps';
 import type { Cell, Inventory, Layout } from '../core/types';
+import { TURM_H, DURCH_LO, DURCH_HI, type Stack } from '../core/rules';
 import { COL, f1, plateRects, ptsStr, shade, shadeL } from './common';
 
 type Pt = [number, number];
@@ -18,6 +19,8 @@ interface Item extends Omit<Cell, 'el'> {
   _d?: number;
   /** Höhenteile als Kurztext, z. B. „1T+2G“. */
   stones?: string;
+  /** Stapel unter dem Feld (für die Darstellung von Türmen). */
+  stk?: Stack;
 }
 
 /** Hülle für ein Teil: aktueller Schritt (anklickbar, grün wenn gesetzt), früherer Schritt (gestrichelter Umriss) oder neutral. */
@@ -89,11 +92,11 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
       return e ? EB.indexOf(e) : -1;
     };
   const items: Item[] = [
-    ...[...PL.values()].map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0, stones: stackLabel(pillarStack(AL, L, p)) })),
+    ...[...PL.values()].map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0, stones: stackLabel(pillarStack(AL, L, p)), stk: pillarStack(AL, L, p) })),
     ...[...L.cells.values()].map((c) => {
       const ix = ebi(c),
         sk = AL.cells.get(c.k);
-      return { ...c, base: ix >= 0 && !isT(c) ? EB[ix].h : 0, ix, stones: sk ? stackLabel(sk) : '' };
+      return { ...c, base: ix >= 0 && !isT(c) ? EB[ix].h : 0, ix, stones: sk ? stackLabel(sk) : '', stk: sk };
     }),
   ];
   items.forEach((c) => {
@@ -168,7 +171,6 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
     const [x, y] = px(c.q, c.r),
       co = corners(x, y),
       top = co.map((p) => P(p[0], p[1], c.h)),
-      bot = co.map((p) => P(p[0], p[1], c.base)),
       ctr = T(x, y);
     const isNew = st.newK === c.k,
       isBuilt = st.built.has(c.k),
@@ -192,10 +194,25 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
       })
       .filter((f) => f.dy > 0.5)
       .sort((a, b) => a.dy - b.dy);
+    // Türme: eigener Farbton ohne Steinfugen (Turm blau, Turm mit Durchgang türkis mit Loch in Achsrichtung)
+    const isTw = !!c.stk && !!(c.stk.turm || c.stk.durch) && c.h - c.base >= TURM_H,
+      tTop = isTw ? c.base + TURM_H : c.base,
+      side = (a: number, b: number, f: { i: number; j: number }) => [P(co[f.i][0], co[f.i][1], a), P(co[f.j][0], co[f.j][1], a), P(co[f.j][0], co[f.j][1], b), P(co[f.i][0], co[f.i][1], b)];
     if (c.h > c.base)
       faces.forEach((f) => {
-        s += '<polygon points="' + ptsStr([top[f.i], top[f.j], bot[f.j], bot[f.i]]) + '" fill="hsl(0 0% ' + (Lt - 8 - (f.dx / S) * 8 - 6) + '%)" stroke="rgba(0,0,0,.45)" stroke-width="1"/>';
-        for (let lv = c.base + 2; lv < c.h; lv += 2) {
+        const sh = (f.dx / S) * 8;
+        if (isTw) {
+          const D = !!c.stk!.durch;
+          s += '<polygon class="iso-tw" points="' + ptsStr(side(tTop, c.base, f)) + '" fill="hsl(' + (D ? 172 : 212) + ' 45% ' + (52 - sh) + '%)" stroke="rgba(0,0,0,.55)" stroke-width="1"/>';
+          if (D && c.tun != null && (6 - f.i) % 3 === c.tun) {
+            const p0 = co[f.i],
+              p1 = co[f.j],
+              at = (t: number, hh: number) => P(p0[0] + (p1[0] - p0[0]) * t, p0[1] + (p1[1] - p0[1]) * t, hh);
+            s += '<polygon points="' + ptsStr([at(0.25, c.base + DURCH_HI), at(0.75, c.base + DURCH_HI), at(0.75, c.base + DURCH_LO), at(0.25, c.base + DURCH_LO)]) + '" fill="rgba(0,0,0,.6)"/>';
+          }
+        }
+        if (c.h > tTop) s += '<polygon points="' + ptsStr(side(c.h, tTop, f)) + '" fill="hsl(0 0% ' + (Lt - 8 - sh - 6) + '%)" stroke="rgba(0,0,0,.45)" stroke-width="1"/>';
+        for (let lv = tTop + 2; lv < c.h; lv += 2) {
           const a = [co[f.i], co[f.j]].map((p) => P(p[0], p[1], lv));
           s += '<polyline class="iso-l" points="' + ptsStr(a) + '"/>';
         }
