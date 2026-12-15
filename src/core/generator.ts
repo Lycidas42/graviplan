@@ -440,6 +440,9 @@ function tryMove(R: R, S: State, B: Board, cand: Cand): boolean {
   const mm = X.midsFor(c.q, c.r, o.side, g, o.h, d, null);
   if (!mm) return false;
   if (!X.can(type, nh, tq, tr)) return false;
+  // Keine Magnetkanone direkt hinter einer Magnetkanone (Nico, 2026-12-15): ergibt beim Bauen keinen Sinn.
+  // Erst nach der Bestandsprüfung, damit ohne zweite Kanone im Bestand alles wie im Prototyp bleibt.
+  if (type === 'kanone' && o.boost) return false;
   if (type !== 'ziel' && !X.hasZ()) return false;
   const mo = momAfter(o.mom, g, d, type);
   if (mo < 0) return false;
