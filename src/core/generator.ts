@@ -345,6 +345,7 @@ function genCands(R: R, S: State, target: number, balls: number): Cand[] {
     e = m6(o.side + 3),
     cands: (Cand & { w: number })[] = [],
     hasGoal = [...S.cells.values()].some((c) => c.el.type === 'ziel' || c.el.type === 'trichter'),
+    kanTotal = (S.inv.kanone || 0) + [...S.cells.values()].filter((c) => c.el.type === 'kanone').length,
     mustEnd = S.n >= target || o.len >= o.per * 1.5,
     endOK = mustEnd || o.len >= Math.max(2, o.per * 0.6) || (hasGoal && o.len >= 2 && o.len >= o.per * 0.3);
   const stoneLeft = (S.inv.gross || 0) * 2 + (S.inv.klein || 0) + (S.inv.turm || 0) * TURM_H,
@@ -385,6 +386,10 @@ function genCands(R: R, S: State, target: number, balls: number): Cand[] {
           if (g && d === 0 && o.mom < 0.45) w -= 4;
           if (g && d >= 1 && o.mom < 0.5) w += 2;
           if (type === 'kanone') w += o.h <= 4 ? 4 : -1;
+          // Kanonen auf die Kugelwege aufteilen (Nico, 2026-12-15): Solange andere Wege noch offen sind und die
+          // Kanonen sonst nicht für jeden reichen, ist eine weitere Kanone auf diesem Weg die letzte Wahl.
+          // Nur bei mindestens 2 Kanonen im Bestand (Gewicht ändert die Zufallsfolge nicht).
+          if (type === 'kanone' && kanTotal >= 2 && (S.inv.kanone || 0) <= S.open.length - 1) w -= 5;
           if (type === 'trichter') w -= 1;
           if (type === 'ziel') w += mustEnd ? 20 : -6;
           if (g === 0) w += 0.5;
