@@ -129,9 +129,9 @@ button.pri:hover:not(:disabled){background:var(--red);filter:brightness(1.12)}
 button:active:not(:disabled),details>summary:active{transform:translateY(1px)}
 details>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 /* Bauanleitung: frühere Schritte nur als gestrichelter Umriss, Teile des aktuellen Schritts abhakbar */
-.prev polygon,.prev path,.prev line,.prev ellipse,.prev circle,.prev polyline{fill:none!important;stroke:var(--mute)!important;stroke-width:1px!important;stroke-dasharray:3 3;stroke-opacity:.7}
-.prev text{fill:var(--mute)!important;opacity:.45}
-.prev .rl{display:none}
+.prev{filter:grayscale(1);opacity:.45}
+.prev polygon,.prev path,.prev line,.prev ellipse,.prev circle,.prev polyline{stroke:light-dark(#555,#bbb)!important;stroke-dasharray:4 3}
+.prev text{opacity:.7}
 .part{cursor:pointer}
 .done polygon,.done path,.done ellipse{stroke:var(--ok)!important;stroke-width:3px!important}
 .done line{stroke:var(--ok)!important}
@@ -140,3 +140,5 @@ details>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .parts button[aria-pressed=true]{background:var(--ok);border-color:var(--ok);color:var(--bg)}
 .parts button[aria-pressed=true]::before{content:"✓ "}
 .parts .all{font-weight:800}
+.leg .lt{color:var(--mute)}.leg .lt b{color:var(--ink)}
+.iso-cl{font-size:8px;text-anchor:middle;fill:var(--mute);opacity:.8}

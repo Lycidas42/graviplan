@@ -30,12 +30,23 @@ function marker(L: Layout, st: BuildStep, inv: Inventory, done: Set<string>) {
     return dim ? '<g class="prev">' + html + '</g>' : html;
   };
 }
+/** Felder, deren Element in diesem Schritt nicht gezeichnet wird (auf einer Ebene, die noch nicht liegt): dort zeigt die Platte ein leeres Feld. */
+function hiddenCells(L: Layout, st: BuildStep) {
+  const EB = L.ebenen || [],
+    h = new Set<string>();
+  for (const c of L.cells.values()) {
+    const e = ebOf(L, c.q, c.r);
+    if (e && !isT(c) && !st.eb.has(EB.indexOf(e))) h.add(c.k);
+  }
+  return h;
+}
 /** Buchstabe der Schienenlänge wie in der Draufsicht oben: K, M, L. */
 const railLetter = (g: number) => GN[g][0].toUpperCase();
 
 export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv: Inventory = {}, done: Set<string> = new Set()): { s: string; vb: string } {
   const AL = stoneAlloc(L, inv),
-    W = marker(L, st, inv, done);
+    W = marker(L, st, inv, done),
+    HID = hiddenCells(L, st);
   const { w: BW, h: BH } = boardSize(board);
   const HU = 6.5,
     YS = 0.6,
@@ -61,7 +72,12 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
     for (let c = 0; c < board.cols; c++) {
       const [q, r] = off2ax(c, w),
         [x, y] = px(q, r);
-      if (!L.cells.has(key(q, r))) s += '<polygon class="iso-pl" points="' + ptsStr(corners(x, y).map((p) => P(p[0], p[1], 0))) + '"/>';
+      // ganzes Brett mit Feldnamen, damit 3D und Draufsicht denselben Ausschnitt zeigen
+      pts.push(P(x, y, 0));
+      if (!L.cells.has(key(q, r)) || HID.has(key(q, r))) {
+        const lp = P(x, y, 0);
+        s += '<polygon class="iso-pl" points="' + ptsStr(corners(x, y).map((p) => P(p[0], p[1], 0))) + '"/><text class="iso-cl" x="' + f1(lp[0]) + '" y="' + f1(lp[1] + 3) + '">' + lab(q, r) + '</text>';
+      }
     }
   const PL = pillars(L),
     EB = L.ebenen || [],
@@ -234,6 +250,7 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
 
 export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = {}, done: Set<string> = new Set()): { s: string; vb: string } {
   const W = marker(L, st, inv, done),
+    HID = hiddenCells(L, st),
     AL = stoneAlloc(L, inv),
     PL = pillars(L),
     items: Item[] = [
@@ -241,18 +258,19 @@ export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = 
         const sk = AL.cells.get(c.k);
         return { ...c, base: 0, stones: sk ? stackLabel(sk) : '' };
       }),
-      ...[...PL.values()].filter((p) => !L.cells.has(p.k)).map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0, stones: stackLabel(pillarStack(AL, L, p)) })),
+      ...[...PL.values()].filter((p) => !L.cells.has(p.k) || HID.has(p.k)).map((p) => ({ k: p.k, q: p.q, r: p.r, h: p.h, pil: true, el: { type: 'saeule', rot: 0 }, base: 0, stones: stackLabel(pillarStack(AL, L, p)) })),
     ];
   if (!items.length) return { s: '', vb: '0 0 10 10' };
   let s = '',
     g = '';
   const xs: number[] = [],
     ys: number[] = [];
-  items.forEach((c) => {
-    const [x, y] = px(c.q, c.r);
-    xs.push(x);
-    ys.push(y);
-  });
+  for (let w = 0; w < board.rows; w++)
+    for (let c = 0; c < board.cols; c++) {
+      const [x, y] = px(...off2ax(c, w));
+      xs.push(x);
+      ys.push(y);
+    }
   const x0 = Math.min(...xs) - S * 1.3,
     x1 = Math.max(...xs) + S * 1.3,
     y0 = Math.min(...ys) - S * 1.3,
@@ -262,7 +280,7 @@ export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = 
       const [q, r] = off2ax(c, w),
         [x, y] = px(q, r);
       if (x < x0 - S || x > x1 + S || y < y0 - S || y > y1 + S) continue;
-      if (!L.cells.has(key(q, r)) && !PL.has(key(q, r))) s += '<polygon class="hx" points="' + ptsStr(corners(x, y)) + '"/><text class="cl" x="' + f1(x) + '" y="' + f1(y + 3) + '">' + lab(q, r) + '</text>';
+      if ((!L.cells.has(key(q, r)) || HID.has(key(q, r))) && !PL.has(key(q, r))) s += '<polygon class="hx" points="' + ptsStr(corners(x, y)) + '"/><text class="cl" x="' + f1(x) + '" y="' + f1(y + 3) + '">' + lab(q, r) + '</text>';
     }
   const EB = L.ebenen || [];
   EB.forEach((e, i) => {
