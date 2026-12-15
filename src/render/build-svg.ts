@@ -200,7 +200,8 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
         }
       });
     const tint = shown ? 'color-mix(in srgb,' + COL[t] + ' 22%,#fff)' : 'hsl(0 0% ' + Math.min(97, Lt + 4) + '%)';
-    if (c.h > c.base || shown) s += '<polygon points="' + ptsStr(top) + '" fill="' + tint + '" stroke="' + (isNew ? '#e4002b' : 'rgba(0,0,0,.55)') + '" stroke-width="' + (isNew ? 3 : 1) + '"/>';
+    // auch ohne Stapel das Feld zeigen, sonst schwebt die Beschriftung „Platte“/„Ebene“ frei
+    s += '<polygon points="' + ptsStr(top) + '" fill="' + tint + '" stroke="' + (isNew ? '#e4002b' : 'rgba(0,0,0,.55)') + '" stroke-width="' + (isNew ? 3 : 1) + '"/>';
     const [cx, cy] = P(x, y, c.h),
       stones = c.stones || '';
     if (c.pil) s += '<text class="iso-t" x="' + f1(cx) + '" y="' + f1(cy + 3.5) + '">' + (st.towers ? stones : 'Säule') + '</text>';
