@@ -104,3 +104,15 @@ td.over{color:var(--red);font-weight:800}
 .busy span{font-size:14px}
 .board{transition:opacity .2s}.board.stale{opacity:.55}
 footer{margin-top:32px;border-top:1px solid var(--line)}
+
+/* Kopfzeile mit Theme-Umschalter */
+.hrow{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.themebtn{min-height:40px;padding:0 12px;font-size:14px}
+/* Bauanleitung maximiert: füllt das Fenster */
+.bv.max{position:fixed;inset:0;z-index:50;overflow:auto;padding:12px 16px;background:var(--panel);display:flex;flex-direction:column}
+.bv.max .views{flex:1;min-height:0;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
+.bv.max .views svg{max-height:calc(100vh - 190px)}
+@media(max-width:760px){.bv.max .views{grid-template-columns:minmax(0,1fr)}.bv.max .views svg{max-height:none}}
+.bv.max #cap{max-width:none}
+body.bvmax{overflow:hidden}
+.rotc .maxbtn{font-size:18px}

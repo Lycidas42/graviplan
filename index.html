@@ -3,16 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#e4002b">
+<meta name="theme-color" content="#ffffff">
 <meta name="description" content="Kugelbahn-Planer: erzeugt aus deinem Teilebestand Bahnen, prüft und simuliert sie und zeigt eine Bauanleitung.">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <title>Graviplan</title>
+<script>/* Theme vor dem ersten Zeichnen setzen: Standard hell, Wahl bleibt im Browser */try{document.documentElement.dataset.theme=localStorage.getItem('graviplan-theme')==='dark'?'dark':'light'}catch(e){document.documentElement.dataset.theme='light'}</script>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <h1>Graviplan</h1>
+  <div class="hrow"><h1>Graviplan</h1><button id="theme" class="themebtn" aria-label="Dunkles Design einschalten">Dunkel</button></div>
   <p>Kugelbahn-Planer: erzeugt aus deinem Teilebestand eine Bahn, prüft sie und lässt mehrere Kugeln gleichzeitig durchlaufen. Regeln vereinfacht.</p>
 </header>
 <div id="verdict" class="verdict"></div>
@@ -56,7 +57,7 @@
 </div>
 <h2>Bauanleitung</h2>
 <div class="bv" tabindex="0" id="bv" aria-label="Bauanleitung, mit Pfeiltasten blättern">
-  <div class="rotc"><span>Ansicht drehen</span><button id="rl" aria-label="Ansicht nach links drehen">↺</button><button id="rr" aria-label="Ansicht nach rechts drehen">↻</button></div>
+  <div class="rotc"><span>Ansicht drehen</span><button id="rl" aria-label="Ansicht nach links drehen">↺</button><button id="rr" aria-label="Ansicht nach rechts drehen">↻</button><button id="bvmax" class="maxbtn" aria-label="Bauanleitung maximieren" aria-pressed="false">⛶</button></div>
   <div class="views"><svg id="iso" role="img" aria-label="3D-Ansicht des aktuellen Bauschritts"></svg><svg id="top2" role="img" aria-label="Draufsicht des aktuellen Bauschritts"></svg></div>
   <div class="leg" id="leg"></div>
   <p id="cap"></p>

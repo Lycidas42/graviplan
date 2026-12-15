@@ -545,6 +545,41 @@ export function start() {
     });
   }
   $('leg').innerHTML = [['start', 'Start'], ['kurve', 'Kurve'], ['kreuzung', 'Kreuzung'], ['weiche', 'Weiche'], ['kanone', 'Magnetkanone'], ['trichter', 'Trichter/Fänger'], ['ziel', 'Ziel']].map(([k, n]) => '<span><i style="background:' + COL[k] + '"></i>' + n + '</span>').join('');
+  {
+    const btn = $('theme'),
+      apply = (t: 'light' | 'dark') => {
+        document.documentElement.dataset.theme = t;
+        btn.textContent = t === 'dark' ? 'Hell' : 'Dunkel';
+        btn.setAttribute('aria-label', t === 'dark' ? 'Helles Design einschalten' : 'Dunkles Design einschalten');
+        document.querySelector('meta[name=theme-color]')?.setAttribute('content', t === 'dark' ? '#0e0e0e' : '#ffffff');
+      };
+    apply(document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
+    btn.addEventListener('click', () => {
+      const t = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+      try {
+        localStorage.setItem('graviplan-theme', t);
+      } catch {
+        /* nur für diese Sitzung */
+      }
+      apply(t);
+    });
+  }
+  {
+    const bv = $('bv'),
+      btn = $('bvmax'),
+      setMax = (on: boolean) => {
+        bv.classList.toggle('max', on);
+        document.body.classList.toggle('bvmax', on);
+        btn.setAttribute('aria-pressed', String(on));
+        btn.setAttribute('aria-label', on ? 'Bauanleitung verkleinern' : 'Bauanleitung maximieren');
+        btn.textContent = on ? '✕' : '⛶';
+        if (on) bv.focus();
+      };
+    btn.addEventListener('click', () => setMax(!bv.classList.contains('max')));
+    document.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Escape' && bv.classList.contains('max')) setMax(false);
+    });
+  }
   $('stepsel').addEventListener('change', (ev) => {
     SI = +(ev.target as HTMLSelectElement).value;
     renderBuild();
