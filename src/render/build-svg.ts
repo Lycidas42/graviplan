@@ -161,7 +161,8 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
   const draw = (c: Item) => {
     const i0 = s.length;
     drawRaw(c);
-    s = s.slice(0, i0) + W(itemId(c), s.slice(i0));
+    const o = W(itemId(c), s.slice(i0));
+    s = s.slice(0, i0) + (o ? '<g data-t="' + c.el.type + '">' + o + '</g>' : '');
   };
   const drawRaw = (c: Item) => {
     const [x, y] = px(c.q, c.r),
@@ -235,7 +236,7 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
       q = edge(B, R.sb),
       [x1, y1] = P(p.x, p.y, endH(A, R.sa)),
       [x2, y2] = P(q.x, q.y, endH(B, R.sb));
-    s += W('r:' + i, '<line class="iso-r' + (st.newR && st.newR.has(i) ? ' new' : '') + '" x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x2) + '" y2="' + f1(y2) + '"/><text class="rl" x="' + f1((x1 + x2) / 2) + '" y="' + f1((y1 + y2) / 2 + 3) + '">' + railLetter(R.g) + '</text>');
+    s += '<g data-t="rail">' + W('r:' + i, '<line class="iso-r' + (st.newR && st.newR.has(i) ? ' new' : '') + '" x1="' + f1(x1) + '" y1="' + f1(y1) + '" x2="' + f1(x2) + '" y2="' + f1(y2) + '"/><text class="rl" x="' + f1((x1 + x2) / 2) + '" y="' + f1((y1 + y2) / 2 + 3) + '">' + railLetter(R.g) + '</text>') + '</g>';
   });
   if (!pts.length) return { s, vb: '0 0 100 100' };
   const x0 = Math.min(...pts.map((p) => p[0])) - S * 1.6,
@@ -304,8 +305,9 @@ export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = 
       g0 = g.length,
       id = (c.pil || st.towers ? 's:' : 'c:') + c.k;
     topItem(c);
-    s = s.slice(0, s0) + W(id, s.slice(s0));
-    g = g.slice(0, g0) + W(id, g.slice(g0));
+    const tw = (h: string) => (h ? '<g data-t="' + c.el.type + '">' + h + '</g>' : '');
+    s = s.slice(0, s0) + tw(W(id, s.slice(s0)));
+    g = g.slice(0, g0) + tw(W(id, g.slice(g0)));
   });
   function topItem(c: Item) {
     const ee = !c.pil && ebOf(L, c.q, c.r),
@@ -342,7 +344,7 @@ export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = 
     if (!A || !B) return;
     const p = edge(A, R.sa),
       q = edge(B, R.sb);
-    rl += W('r:' + i, '<line class="rail" style="' + (st.newR && st.newR.has(i) ? 'stroke:#e4002b' : '') + '" x1="' + f1(p.x) + '" y1="' + f1(p.y) + '" x2="' + f1(q.x) + '" y2="' + f1(q.y) + '"/><text class="rl" x="' + f1((p.x + q.x) / 2) + '" y="' + f1((p.y + q.y) / 2 + 3) + '">' + railLetter(R.g) + '</text>');
+    rl += '<g data-t="rail">' + W('r:' + i, '<line class="rail" style="' + (st.newR && st.newR.has(i) ? 'stroke:#e4002b' : '') + '" x1="' + f1(p.x) + '" y1="' + f1(p.y) + '" x2="' + f1(q.x) + '" y2="' + f1(q.y) + '"/><text class="rl" x="' + f1((p.x + q.x) / 2) + '" y="' + f1((p.y + q.y) / 2 + 3) + '">' + railLetter(R.g) + '</text>') + '</g>';
   });
   return { s: s + rl + g, vb: f1(x0) + ' ' + f1(y0) + ' ' + f1(x1 - x0) + ' ' + f1(y1 - y0) };
 }

@@ -144,3 +144,22 @@ details>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .iso-cl{font-size:8px;text-anchor:middle;fill:var(--mute);opacity:.8}
 .plate{fill:none;stroke:light-dark(#8a8a8a,#777);stroke-width:2;pointer-events:none}
 .views svg{aspect-ratio:3/2;height:auto}
+.tb{font-size:9px;font-weight:800;text-anchor:middle;fill:#fff;stroke:#111;stroke-width:2.5px;paint-order:stroke;pointer-events:none}
+/* Legende als Filter: gewählte Typen hervorheben, der Rest bleibt sichtbar, nur etwas blasser */
+.leg .lf{min-height:30px;padding:2px 10px;font-size:13px;font-weight:600}
+.leg .lf[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:1px}
+.views.flt g[data-t]{opacity:.55}
+.views.f-start g[data-t=start],.views.f-start g[data-t=start3]{opacity:1;filter:drop-shadow(0 0 4px #2e9e4f) drop-shadow(0 0 2px #2e9e4f)}
+.views.f-start g[data-t=start] polygon,.views.f-start g[data-t=start3] polygon{stroke:#2e9e4f!important;stroke-width:4px!important}
+.views.f-kurve g[data-t=kurve]{opacity:1;filter:drop-shadow(0 0 4px #f2a900) drop-shadow(0 0 2px #f2a900)}
+.views.f-kurve g[data-t=kurve] polygon{stroke:#f2a900!important;stroke-width:4px!important}
+.views.f-kreuzung g[data-t=kreuzung]{opacity:1;filter:drop-shadow(0 0 4px #1f7fd6) drop-shadow(0 0 2px #1f7fd6)}
+.views.f-kreuzung g[data-t=kreuzung] polygon{stroke:#1f7fd6!important;stroke-width:4px!important}
+.views.f-weiche g[data-t=weiche]{opacity:1;filter:drop-shadow(0 0 4px #8e44ad) drop-shadow(0 0 2px #8e44ad)}
+.views.f-weiche g[data-t=weiche] polygon{stroke:#8e44ad!important;stroke-width:4px!important}
+.views.f-kanone g[data-t=kanone]{opacity:1;filter:drop-shadow(0 0 4px #d6452b) drop-shadow(0 0 2px #d6452b)}
+.views.f-kanone g[data-t=kanone] polygon{stroke:#d6452b!important;stroke-width:4px!important}
+.views.f-trichter g[data-t=trichter]{opacity:1;filter:drop-shadow(0 0 4px #13a3b5) drop-shadow(0 0 2px #13a3b5)}
+.views.f-trichter g[data-t=trichter] polygon{stroke:#13a3b5!important;stroke-width:4px!important}
+.views.f-ziel g[data-t=ziel]{opacity:1;filter:drop-shadow(0 0 4px #3a3a3a) drop-shadow(0 0 2px #3a3a3a)}
+.views.f-ziel g[data-t=ziel] polygon{stroke:#3a3a3a!important;stroke-width:4px!important}
