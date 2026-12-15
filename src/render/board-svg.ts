@@ -8,7 +8,7 @@ import { GN, LET, ports } from '../core/rules';
 import type { SimResult } from '../core/simulate';
 import type { Inventory, Issue, Layout } from '../core/types';
 
-import { COL, f1, plateRects, ptsStr, shade, shadeL } from './common';
+import { BCOL, COL, f1, plateRects, ptsStr, shade, shadeL } from './common';
 
 /** sel = ausgewähltes Feld. Felder tragen data-k für Klicks; am Ende steht <g id="bls"> für die Kugeln. */
 export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Board, sel: string | null = null, inv: Inventory = {}): { viewBox: string; body: string } {
@@ -64,6 +64,32 @@ export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Boar
       q = edge(B, R.sb);
     rl += '<line class="rail' + (badR.has(i) ? ' bad' : '') + '" x1="' + f1(p.x) + '" y1="' + f1(p.y) + '" x2="' + f1(q.x) + '" y2="' + f1(q.y) + '"/><text class="rl" x="' + f1((p.x + q.x) / 2) + '" y="' + f1((p.y + q.y) / 2 + 3) + '">' + GN[R.g][0].toUpperCase() + '</text>';
   });
+  // Laufrichtung: Pfeilspitzen je Kugel (Farbe wie die Kugel) auf jeder Verbindung, die sie nimmt
+  let ar = '';
+  const seen = new Map<string, number>();
+  sim.balls.forEach((b, bi) => {
+    for (let i = 1; i < b.order.length; i++) {
+      const A = L.cells.get(b.order[i - 1]),
+        B = L.cells.get(b.order[i]);
+      if (!A || !B || A.k === B.k) continue;
+      const id = A.k + '>' + B.k,
+        n = seen.get(id) || 0;
+      seen.set(id, n + 1);
+      const [ax, ay] = px(A.q, A.r),
+        [bx, by] = px(B.q, B.r),
+        dx = bx - ax,
+        dy = by - ay,
+        len = Math.hypot(dx, dy) || 1,
+        ux = dx / len,
+        uy = dy / len,
+        // Pfeil kurz vor der Mitte, weitere Kugeln auf derselben Verbindung leicht versetzt
+        t = Math.min(0.42, 0.3 + n * 0.08),
+        cx = ax + dx * (len > 70 ? t : 0.5),
+        cy = ay + dy * (len > 70 ? t : 0.5),
+        sz = 7.5;
+      ar += '<polygon class="dir" points="' + ptsStr([[cx + ux * sz, cy + uy * sz], [cx - ux * sz - uy * sz, cy - uy * sz + ux * sz], [cx - ux * sz * 0.4, cy - uy * sz * 0.4], [cx - ux * sz + uy * sz, cy - uy * sz - ux * sz]]) + '" style="fill:' + BCOL[bi % BCOL.length] + '"/>';
+    }
+  });
   const eo = (L.ebenen || [])
     .map((e) =>
       ebCells(e)
@@ -74,6 +100,6 @@ export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Boar
         .join(''),
     )
     .join('');
-  return { viewBox: '0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0), body: s + plateRects(board, px, S, off2ax).map(([a, b, c, d]) => '<rect class="plate" x="' + f1(a) + '" y="' + f1(b) + '" width="' + f1(c - a) + '" height="' + f1(d - b) + '"/>').join('') + eo + rl + g + '<g id="bls"></g>' };
+  return { viewBox: '0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0), body: s + plateRects(board, px, S, off2ax).map(([a, b, c, d]) => '<rect class="plate" x="' + f1(a) + '" y="' + f1(b) + '" width="' + f1(c - a) + '" height="' + f1(d - b) + '"/>').join('') + eo + rl + ar + g + '<g id="bls"></g>' };
 }
 

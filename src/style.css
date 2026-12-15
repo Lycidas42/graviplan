@@ -163,3 +163,4 @@ details>summary:focus-visible{outline:3px solid var(--red);outline-offset:2px}
 .views.f-trichter g[data-t=trichter] polygon{stroke:#13a3b5!important;stroke-width:4px!important}
 .views.f-ziel g[data-t=ziel]{opacity:1;filter:drop-shadow(0 0 4px #3a3a3a) drop-shadow(0 0 2px #3a3a3a)}
 .views.f-ziel g[data-t=ziel] polygon{stroke:#3a3a3a!important;stroke-width:4px!important}
+.dir{stroke:#fff;stroke-width:1;pointer-events:none}
