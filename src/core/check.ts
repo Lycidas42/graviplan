@@ -81,9 +81,9 @@ export interface Evaluation {
 }
 
 /** Prüfung plus Simulation wie `recompute()` im Prototyp. */
-export function evaluate(L: Pick<Layout, 'cells' | 'rails' | 'ebenen'>, inv: Inventory, board: Board, per: number, gap: number): Evaluation {
+export function evaluate(L: Pick<Layout, 'cells' | 'rails' | 'ebenen'>, inv: Inventory, board: Board, per: number, gap: number, opts: { ebRail?: boolean } = {}): Evaluation {
   const issues = check(L, inv, board);
-  const sim = simulate(L, per, gap);
+  const sim = simulate(L, per, gap, opts);
   sim.meets.forEach((m) => issues.push({ lvl: 'warn', msg: m.msg, keys: [m.k] }));
   for (const c of L.cells.values()) if (!sim.visited.has(c.k) && sim.balls.length) issues.push({ lvl: 'warn', msg: LABEL[c.el.type] + ' in ' + labc(c) + ' wird von keiner Kugel erreicht', keys: [c.k] });
   const okBalls = sim.balls.filter((b) => b.ok).length,

@@ -1,6 +1,6 @@
 /** Zeitbasierte Simulation: alle Kugeln rollen gleichzeitig, verarbeitet in Ankunftsreihenfolge. */
 import { DN, edge, fmt, kq, lab, labc, px, secs } from './board';
-import { conn, endH, isT, startsOf } from './model';
+import { conn, ebOf, endH, isT, startsOf } from './model';
 import { HIT, LABEL, MAXD, SMOM, TMOM, UP, V, exitSide, momAfter, ports } from './rules';
 import type { Cell, Layout } from './types';
 
@@ -46,7 +46,16 @@ export interface SimResult {
   order: string[];
 }
 
-export function simulate(L: Pick<Layout, 'cells' | 'rails'>, per: number, gap: number): SimResult {
+/** Ebene, auf der ein Element liegt (null = Platte oder Stapel). Ein Trichter sitzt in der Ebene, gibt aber auf die Platte aus. */
+export function levelOf(L: Partial<Pick<Layout, 'ebenen'>>, c: Cell, out: boolean) {
+  if (!L.ebenen || !L.ebenen.length) return null;
+  const e = ebOf(L as Pick<Layout, 'ebenen'>, c.q, c.r);
+  if (!e) return null;
+  if (isT(c)) return out ? null : e;
+  return c.h >= e.h ? e : null;
+}
+
+export function simulate(L: Pick<Layout, 'cells' | 'rails'> & Partial<Pick<Layout, 'ebenen'>>, per: number, gap: number, opts: { ebRail?: boolean } = {}): SimResult {
   const st: Record<string, number> = {},
     visited = new Set<string>(),
     visits: { k: string; t: number; id: number; type: string }[] = [],
@@ -125,6 +134,12 @@ export function simulate(L: Pick<Layout, 'cells' | 'rails'>, per: number, gap: n
     b.mom = momAfter(b.mom, rail ? rail.g : 0, rail ? oh - nx.h : 0, nx.el.type);
     if (b.mom < 0) {
       fin(b, false, 'verliert auf der flachen Strecke den Schwung und bleibt ' + (nx.el.type === 'kurve' || nx.el.type === 'weiche' ? 'in der ' + LABEL[nx.el.type] + ' ' : '') + 'in ' + labc(nx) + ' liegen', cur.k);
+      continue;
+    }
+    // Eine Ebene ist etwas dicker als null: Elemente auf der Ebene liegen minimal höher als gleich hohe daneben.
+    // Auf eine Ebene hinauf oder von ihr herunter geht es deshalb nur über eine Schiene (Nico, 2026-12-15).
+    if (opts.ebRail !== false && !rail && nx.h === oh && levelOf(L, cur, true) !== levelOf(L, nx, false)) {
+      fin(b, false, labc(cur) + ' und ' + labc(nx) + ': auf die Ebene oder von ihr herunter geht es nur über eine Schiene', cur.k);
       continue;
     }
     if (!rail && nx.h !== oh) {

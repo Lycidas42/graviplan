@@ -10,7 +10,7 @@ import { DIRS, hexD, inB, key, kq, m6, off2ax, type Board } from './board';
 import { baseH, ebCells, ebOf, ePillars, type Pillar } from './model';
 import { GN, MAXD, SMOM, TMOM, TURM_H, UP, durchStack, inHole, momAfter, ports, stack, type Stack } from './rules';
 import { rng } from './rng';
-import { simulate } from './simulate';
+import { levelOf, simulate } from './simulate';
 import { usage } from './model';
 import type { Cell, Ebene, ElType, Inventory, Layout, Rail } from './types';
 
@@ -25,6 +25,8 @@ export interface GenEnv {
   gap: number;
   /** Uhr in ms, Standard `performance.now`. */
   now: () => number;
+  /** Regel „auf/von Ebenen nur über Schienen“; aus nur für den Vergleich mit dem Prototyp. */
+  ebRail?: boolean;
   /**
    * Zwischenstand nach jedem Suchversuch. Darf die Uhr nicht benutzen und ändert nichts am
    * Ergebnis; dient nur der Anzeige (Web Worker).
@@ -69,6 +71,8 @@ interface State {
   stk: Map<string, Stack>;
   /** Türme mit Durchgang, durch die schon eine Schiene führt. */
   tunR: Set<string>;
+  /** Regel „auf/von Ebenen nur über Schienen“. */
+  ebRail?: boolean;
 }
 
 type R = () => number;
@@ -108,7 +112,7 @@ type Cand =
   | { kind: 'place'; g: number; d: number; type: ElType; rot: number; outs: number[]; w?: number };
 
 const mkState = (inv: Inventory): State => ({ inv: { ...inv }, ebenen: [], cells: new Map(), pil: new Map(), rails: [], over: new Map(), used: new Set(), open: [], n: 0, stk: new Map(), tunR: new Set() });
-const clone = (s: State): State => ({ inv: { ...s.inv }, ebenen: s.ebenen, cells: new Map(s.cells), pil: new Map(s.pil), rails: s.rails.slice(), over: new Map(s.over), used: new Set(s.used), open: s.open.slice(), n: s.n, stk: new Map(s.stk), tunR: new Set(s.tunR) });
+const clone = (s: State): State => ({ inv: { ...s.inv }, ebenen: s.ebenen, cells: new Map(s.cells), pil: new Map(s.pil), rails: s.rails.slice(), over: new Map(s.over), used: new Set(s.used), open: s.open.slice(), n: s.n, stk: new Map(s.stk), tunR: new Set(s.tunR), ebRail: s.ebRail });
 
 /* Werkzeuge auf einem Bauzustand. Schienen dürfen über Felder führen, wenn darunter 1½ Ebenen Platz ist und keine andere Schiene auf ähnlicher Höhe kreuzt */
 function makeCtx(R: R, S: State, B: Board) {
@@ -222,6 +226,11 @@ function makeCtx(R: R, S: State, B: Board) {
     } else if (!(ex.el.type === 'ziel' || (ex.el.type === 'trichter' && ex.el.rot !== e)) || used.has(tk + '|' + e)) return null;
     const d = h - ex.h;
     if (g === 0 ? d !== 0 : d < (boost ? -UP : flatOK ? 0 : 1) || d > MAXD[g]) return null;
+    // auf die Ebene oder herunter nur über eine Schiene
+    if (g === 0) {
+      const fc = cells.get(key(q0, r0));
+      if (S.ebRail && fc && levelOf(S, fc, true) !== levelOf(S, ex, false)) return null;
+    }
     const mm = midsFor(q0, r0, side, g, h, d, avoid);
     if (!mm) return null;
     return { tk, e, x, cross, d, type: ex.el.type, h: ex.h, mids: mm.m, midsH: mm.mh, g };
@@ -448,6 +457,8 @@ function tryMove(R: R, S: State, B: Board, cand: Cand): boolean {
   // Keine Magnetkanone direkt hinter einer Magnetkanone (Nico, 2026-12-15): ergibt beim Bauen keinen Sinn.
   // Erst nach der Bestandsprüfung, damit ohne zweite Kanone im Bestand alles wie im Prototyp bleibt.
   if (type === 'kanone' && o.boost) return false;
+  // auf die Ebene oder herunter nur über eine Schiene (Nico, 2026-12-15)
+  if (S.ebRail && g === 0 && levelOf(S, c, true) !== levelOf(S, { k: tk, q: tq, r: tr, h: nh, el: { type, rot } } as Cell, false)) return false;
   if (type !== 'ziel' && !X.hasZ()) return false;
   const mo = momAfter(o.mom, g, d, type);
   if (mo < 0) return false;
@@ -495,7 +506,7 @@ function quickEnd(R: R, S: State, B: Board): State | null {
 /* Tiefensuche mit Zurückgehen: läuft in eine Sackgasse, geht sie Schritte zurück und probiert die nächste Möglichkeit */
 function dfsBuild(R: R, env: GenEnv, inv: Inventory, target: number, H: number, nS: number, deadline: number): Layout | null {
   const B = env.board,
-    S0 = mkState(inv),
+    S0 = { ...mkState(inv), ebRail: env.ebRail !== false },
     X = makeCtx(R, S0, B),
     perS = Math.max(3, Math.ceil(target / nS)),
     balls = env.nb;
@@ -625,7 +636,7 @@ export function generate(env: GenEnv, seed: number, target: number, lvl: number,
     for (let a = 0; a < 40 && now() - tH < Math.max(300, budget / 4) && now() - t0 < budget; a++) {
       const L = dfsBuild(R, env, inv, target, H, want, Math.min(now() + Math.min(400, budget / 5), t0 + budget));
       if (!L) continue;
-      const sim = simulate(L, per, gap),
+      const sim = simulate(L, per, gap, { ebRail: env.ebRail !== false }),
         okb = sim.balls.filter((b) => b.ok).length;
       const shared = [...L.cells.values()].filter((c) => c.el.type === 'kreuzung' && sim.balls.filter((b) => b.order.includes(c.k)).length > 1).length;
       const onE = [...L.cells.values()].filter((c) => {

@@ -142,3 +142,19 @@ describe('Weiche', () => {
     expect(balls[0].msg).toBe('landet im Ziel ' + lab(8, 6));
   });
 });
+
+describe('Ebenen nur über Schienen', () => {
+  // Annahme (Nico, 2026-12-15): Eine Ebene ist etwa einen halben kleinen Höhenstein dick, gleich hohe Elemente
+  // auf und neben der Ebene passen deshalb nicht direkt aneinander.
+  const L = build().ebene(5, 5, 4).el(2, 5, 4, 'start', 0).el(3, 5, 4, 'ziel').layout();
+  it('direkter Übergang von der Platte auf die Ebene schlägt fehl', () => {
+    expect(simulate(L, 1, 1).balls[0].msg).toBe(lab(2, 5) + ' und ' + lab(3, 5) + ': auf die Ebene oder von ihr herunter geht es nur über eine Schiene');
+  });
+  it('ohne die Regel (Prototyp) läuft die Kugel durch', () => {
+    expect(simulate(L, 1, 1, { ebRail: false }).balls[0].ok).toBe(true);
+  });
+  it('über eine Schiene geht es', () => {
+    const R = build().ebene(5, 5, 4).el(0, 5, 5, 'start', 0).rail([0, 5], 0, 2).el(3, 5, 4, 'ziel').layout();
+    expect(simulate(R, 1, 1).balls[0].ok).toBe(true);
+  });
+});
