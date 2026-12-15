@@ -103,7 +103,7 @@ function recompute(keepStep?: boolean) {
 
 function renderBoard() {
   const svg = $('svg'),
-    r = boardSVG(LAY, ISS, SIM, boardNow(), SEL);
+    r = boardSVG(LAY, ISS, SIM, boardNow(), SEL, INV);
   svg.setAttribute('viewBox', r.viewBox);
   svg.innerHTML = r.body;
 }
@@ -267,7 +267,7 @@ function renderSeedInfo() {
   }
   if (LAY.shrunk && LAY.cells.size) t += 'Mit dem Bestand ging nur eine kürzere Bahn. ';
   if (LAY.H && LAY.H < num('lvl', 8, 1, 10) * 2) t += 'Starthöhe auf ' + fmt(LAY.H) + ' Ebenen gesenkt, sonst reichen die Höhensteine nicht. ';
-  t += 'Bahn Nr. ' + SEED + ' · ' + ns + ' Start' + (ns > 1 ? 's' : '') + ', ' + LAY.cells.size + ' Elemente, ' + LAY.rails.length + ' Schienen' + (GEN_MS ? ', gerechnet in ' + (GEN_MS / 1000).toFixed(1).replace('.', ',') + ' s' : '') + '. Farbige Linien = Öffnungen, K/M/L = Schienenlänge, Zahl = Höhe in Ebenen.';
+  t += 'Bahn Nr. ' + SEED + ' · ' + ns + ' Start' + (ns > 1 ? 's' : '') + ', ' + LAY.cells.size + ' Elemente, ' + LAY.rails.length + ' Schienen' + (GEN_MS ? ', gerechnet in ' + (GEN_MS / 1000).toFixed(1).replace('.', ',') + ' s' : '') + '. Farbige Linien = Öffnungen, K/M/L = Schienenlänge, Zahl = Höhe in Ebenen, T/D unten im Feld = Turm / Turm mit Durchgang darunter.';
   $('seedinfo').textContent = t;
 }
 

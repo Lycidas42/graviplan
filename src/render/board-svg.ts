@@ -3,15 +3,18 @@
  * Kein DOM nötig: liefert viewBox und Inhalt.
  */
 import { S, boardSize, corners, edge, fmt, key, lab, off2ax, px, type Board } from '../core/board';
-import { ebCells, pillars } from '../core/model';
+import { ebCells, pillarStack, pillars, stoneAlloc } from '../core/model';
 import { GN, LET, ports } from '../core/rules';
 import type { SimResult } from '../core/simulate';
-import type { Issue, Layout } from '../core/types';
+import type { Inventory, Issue, Layout } from '../core/types';
 
 import { COL, f1, plateRects, ptsStr, shade, shadeL } from './common';
 
 /** sel = ausgewähltes Feld. Felder tragen data-k für Klicks; am Ende steht <g id="bls"> für die Kugeln. */
-export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Board, sel: string | null = null): { viewBox: string; body: string } {
+export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Board, sel: string | null = null, inv: Inventory = {}): { viewBox: string; body: string } {
+  const AL = stoneAlloc(L, inv),
+    /** Turm unter dem Feld: T = Turm, D = Turm mit Durchgang (mit Strich in Richtung des Durchgangs). */
+    tower = (st: { turm: number; durch?: number } | undefined, x: number, y: number) => (st && (st.turm || st.durch) ? '<text class="tb" x="' + f1(x) + '" y="' + f1(y + S * 0.78) + '">' + (st.durch ? 'D' : 'T') + '</text>' : '');
   const { w, h } = boardSize(board);
   const bad = new Set<string>(),
     badR = new Set<number>();
@@ -36,7 +39,7 @@ export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Boar
         [x, y] = px(q, r);
       if (pl) {
         const tc = shadeL(pl.h) < 60 ? '#fff' : '#111';
-        s += '<polygon class="hx on' + (sel === k ? ' sel' : '') + '" data-k="' + k + '" points="' + ptsStr(corners(x, y)) + '" style="fill:' + shade(pl.h) + ';stroke-dasharray:3 2"/><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y - 2) + '">Säule</text><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y + 9) + '">' + fmt(pl.h) + '</text>';
+        s += '<polygon class="hx on' + (sel === k ? ' sel' : '') + '" data-k="' + k + '" points="' + ptsStr(corners(x, y)) + '" style="fill:' + shade(pl.h) + ';stroke-dasharray:3 2"/><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y - 2) + '">Säule</text><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y + 9) + '">' + fmt(pl.h) + '</text>' + tower(pillarStack(AL, L, pl), x, y);
         continue;
       }
       s += '<polygon class="hx' + (cell ? ' on' : '') + (bad.has(k) ? ' bad' : '') + (sel === k ? ' sel' : '') + '" data-k="' + k + '" points="' + ptsStr(corners(x, y)) + '"' + (cell ? ' style="fill:' + shade(cell.h) + '"' : '') + '/>';
@@ -49,7 +52,7 @@ export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Boar
           g += '<line class="port" style="stroke:' + COL[t] + '" x1="' + f1(x) + '" y1="' + f1(y) + '" x2="' + f1(e.x) + '" y2="' + f1(e.y) + '"/>';
         });
         g += '<circle class="ec" style="fill:' + COL[t] + ';stroke:#fff" cx="' + f1(x) + '" cy="' + f1(y) + '" r="9"/><text class="et" style="fill:#fff" x="' + f1(x) + '" y="' + f1(y + 4) + '">' + LET[t] + '</text>';
-        g += '<text class="ht" style="fill:' + (shadeL(cell.h) < 60 ? '#fff' : '#111') + '" x="' + f1(x) + '" y="' + f1(y - 28 * 0.55) + '">' + fmt(cell.h) + '</text>';
+        g += '<text class="ht" style="fill:' + (shadeL(cell.h) < 60 ? '#fff' : '#111') + '" x="' + f1(x) + '" y="' + f1(y - 28 * 0.55) + '">' + fmt(cell.h) + '</text>' + tower(AL.cells.get(k), x, y);
       }
     }
   let rl = '';
