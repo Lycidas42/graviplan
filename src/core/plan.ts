@@ -72,6 +72,13 @@ export function planTrack(inv: Inventory, settings: Partial<Settings>, seed: num
     L = generate({ ...env, onProgress: report('kuerzer') }, seed + 1, Math.max(3, Math.ceil(target / 2)), s.lvl, s.ns, 1500);
     L.shrunk = true;
   }
+  // Abweichung vom Prototyp (nur bei Starthöhe über 6): Die Suche probiert die Höhen von oben nach unten
+  // und gibt jeder nur einen Teil der Zeit. Bei großer Starthöhe ist die Zeit oft um, bevor sie bei
+  // Höhen ankommt, die gehen. Dann noch einmal ab Starthöhe 6 suchen, statt gleich die Notbahn zu nehmen.
+  if (!L.cells.size && s.lvl > 6) {
+    L = generate({ ...env, onProgress: report('kuerzer') }, seed + 3, Math.max(3, Math.ceil(target / 2)), 6, s.ns, 2000);
+    L.shrunk = true;
+  }
   if (!L.cells.size) {
     L = generate({ ...env, onProgress: report('notbahn') }, seed + 2, 6, s.lvl, 1, 1500);
     L.shrunk = true;

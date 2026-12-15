@@ -29,7 +29,12 @@ const INV_KEY = 'gtx-inv',
 let INV: Inventory = { ...PRESET };
 try {
   const s = localStorage.getItem(INV_KEY);
-  if (s) INV = { ...PRESET, ...JSON.parse(s) };
+  if (s) {
+    const o = JSON.parse(s);
+    INV = { ...PRESET, ...o };
+    // Bestand „Custom“ von vor den Türmen: Türme ergänzen
+    if (o.turm == null && o.durch == null && Object.keys(CUSTOM_INV).every((k) => k === 'turm' || k === 'durch' || (INV[k] || 0) === (CUSTOM_INV[k as PartKey] || 0))) INV = { ...CUSTOM_INV };
+  }
 } catch {
   /* Bestand bleibt Voreinstellung */
 }
@@ -217,7 +222,7 @@ function renderBuild() {
 /* ---------- Bestand ---------- */
 
 function renderInvSum() {
-  const grp: Record<string, PartKey[]> = { Elemente: ['start', 'start3', 'kurve', 'weiche', 'kreuzung', 'kanone', 'trichter', 'faenger', 'ziel', 'ebene'], Schienen: ['kurz', 'mittel', 'lang'], Höhensteine: ['gross', 'klein', 'turm'] };
+  const grp: Record<string, PartKey[]> = { Elemente: ['start', 'start3', 'kurve', 'weiche', 'kreuzung', 'kanone', 'trichter', 'faenger', 'ziel', 'ebene'], Schienen: ['kurz', 'mittel', 'lang'], Höhensteine: ['gross', 'klein'], Türme: ['turm', 'durch'] };
   const sum = (ks: string[]) => ks.reduce((a, k) => a + (INV[k] || 0), 0),
     tot = sum(Object.keys(LABEL));
   $('invsum').innerHTML = '<div class="tot"><b>' + tot + '</b><span>Teile insgesamt</span></div>' + Object.entries(grp).map(([n, ks]) => '<div><b>' + sum(ks) + '</b><span>' + n + '</span></div>').join('');
@@ -234,7 +239,7 @@ function renderStats() {
   const PL: Record<ElType, string> = { start: 'Starts', start3: 'Starts 3-fach', kurve: 'Kurven', kreuzung: 'Kreuzungen', weiche: 'Weichen', kanone: 'Magnetkanonen', trichter: 'Trichter', ziel: 'Ziele' };
   $('stats').innerHTML = n
     ? '<span><b>' + n + '</b>Elemente verbaut</span>' + el.map((k) => '<span><i style="background:' + COL[k] + '"></i><em>' + u[k] + '</em> ' + (u[k] > 1 ? PL[k] : LABEL[k]) + '</span>').join('') +
-      '<span><em>' + LAY.rails.length + '</em> Schienen (' + ['kurz', 'mittel', 'lang'].map((k) => (u[k] || 0) + ' ' + k).join(', ') + ')</span><span><em>' + ((u.gross || 0) + (u.klein || 0)) + '</em> Höhensteine (' + (u.gross || 0) + ' groß, ' + (u.klein || 0) + ' klein)</span>' + (u.turm ? '<span><em>' + u.turm + '</em> ' + (u.turm > 1 ? 'Türme' : 'Turm') + '</span>' : '') +
+      '<span><em>' + LAY.rails.length + '</em> Schienen (' + ['kurz', 'mittel', 'lang'].map((k) => (u[k] || 0) + ' ' + k).join(', ') + ')</span><span><em>' + ((u.gross || 0) + (u.klein || 0)) + '</em> Höhensteine (' + (u.gross || 0) + ' groß, ' + (u.klein || 0) + ' klein)</span>' + (u.turm ? '<span><em>' + u.turm + '</em> ' + (u.turm > 1 ? 'Türme' : 'Turm') + '</span>' : '') + (u.durch ? '<span><em>' + u.durch + '</em> ' + (u.durch > 1 ? 'Türme' : 'Turm') + ' mit Durchgang</span>' : '') +
       ((LAY.ebenen || []).length ? '<span><em>' + LAY.ebenen.length + '</em> Ebene' + (LAY.ebenen.length > 1 ? 'n' : '') + '</span>' : '')
     : '';
 }
