@@ -10,3 +10,4 @@ export * from './generator';
 export * from './plan';
 export * from './serialize';
 export * from './steps';
+export * from './inventory';

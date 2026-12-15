@@ -4,7 +4,7 @@
  * Der Generator läuft im Web Worker (gen-client.ts) mit Fortschritt und Abbrechen.
  */
 import {
-  DN, LABEL, PRESET, TYPES, buildOrder, buildSteps, deserialize, ebOf, evaluate, fmt, isT, kq, lab, labc, m6, orient, parseBoard, pillars, ports, secs, serialize, startsOf, usage,
+  DN, LABEL, CUSTOM_INV, PRESET, TYPES, parseInventoryText, buildOrder, buildSteps, deserialize, ebOf, evaluate, fmt, isT, kq, lab, labc, m6, orient, parseBoard, pillars, ports, secs, serialize, startsOf, usage,
   type BuildStep, type ElType, type Inventory, type Issue, type Layout, type PartKey, type Settings, type SimResult,
 } from '../core';
 import { boardSVG } from '../render/board-svg';
@@ -481,7 +481,6 @@ export function start() {
   $('invcopy').addEventListener('click', () => {
     const t = JSON.stringify({ bestand: INV, elemente: num('len', 100, 3, 300), brett: inp('board').value, starthoehe: num('lvl', 6, 1, 10), starts: num('ns', 1, 1, 4), ebenen: num('neb', 1, 0, 4), durchgaenge: num('nb', 1, 1, 6) }),
       ta = $<HTMLTextAreaElement>('invtxt');
-    ta.style.display = 'block';
     ta.value = t;
     ta.select();
     copyText(t, $('invcopy'));
@@ -491,6 +490,29 @@ export function start() {
     saveInv();
     renderInv();
     newTrack(SEED);
+  });
+  $('presetcustom').addEventListener('click', () => {
+    INV = { ...CUSTOM_INV };
+    saveInv();
+    renderInv();
+    $('invinfo').textContent = 'Bestand „Custom“ übernommen.';
+    newTrack(SEED);
+  });
+  $('invload').addEventListener('click', () => {
+    try {
+      const { inv, settings } = parseInventoryText($<HTMLTextAreaElement>('invtxt').value);
+      INV = inv;
+      if (settings.board) inp('board').value = settings.board;
+      (['len', 'lvl', 'ns', 'neb', 'nb'] as const).forEach((k) => {
+        if (settings[k] != null && Number.isFinite(settings[k])) inp(k).value = String(settings[k]);
+      });
+      saveInv();
+      renderInv();
+      $('invinfo').textContent = 'Bestand übernommen.';
+      newTrack(SEED);
+    } catch (e) {
+      $('invinfo').textContent = 'Das ist kein gültiger Bestand: ' + (e instanceof Error ? e.message : String(e)) + '.';
+    }
   });
   const go = (d: number) => {
     SI = Math.max(0, Math.min(STEPS.length - 1, SI + d));

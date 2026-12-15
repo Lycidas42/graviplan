@@ -70,8 +70,9 @@
 <table id="use" style="margin-top:12px"></table>
 <details><summary>Bestand bearbeiten</summary>
 <div class="inv" id="inv"></div>
-<div class="ctl"><button id="preset">Auf Starter-Set zurücksetzen</button><button id="invcopy">Bestand als Text kopieren</button></div>
-<textarea id="invtxt" readonly rows="3" style="width:100%;margin-top:8px;font:13px/1.4 monospace;display:none"></textarea>
+<div class="ctl"><button id="preset">Auf Starter-Set zurücksetzen</button><button id="presetcustom">Bestand „Custom“</button><button id="invcopy">Bestand als Text kopieren</button></div>
+<textarea id="invtxt" rows="3" style="width:100%;margin-top:8px;font:13px/1.4 monospace" aria-label="Bestand als Text" placeholder="Bestand als Text hier einfügen, z. B. aus „Bestand als Text kopieren“ im Prototyp"></textarea>
+<div class="ctl"><button id="invload">Text als Bestand übernehmen</button><span class="hint" id="invinfo"></span></div>
 </details>
 
 <h2>Annahmen</h2>
