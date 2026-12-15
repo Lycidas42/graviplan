@@ -1,0 +1,80 @@
+/**
+ * Draufsicht einer Bahn als SVG-Text (aus renderBoard des Prototyps, ohne Auswahl und Animation).
+ * Kein DOM nötig: liefert viewBox und Inhalt.
+ */
+import { boardSize, corners, edge, fmt, key, lab, off2ax, px, type Board } from '../core/board';
+import { ebCells, pillars } from '../core/model';
+import { GN, LET, ports } from '../core/rules';
+import type { SimResult } from '../core/simulate';
+import type { Issue, Layout } from '../core/types';
+
+export const COL: Record<string, string> = { start: '#2e9e4f', start3: '#2e9e4f', kurve: '#f2a900', kreuzung: '#1f7fd6', weiche: '#8e44ad', kanone: '#d6452b', trichter: '#13a3b5', ziel: '#3a3a3a', saeule: '#9a9a9a' };
+
+const f1 = (n: number) => n.toFixed(1);
+const ptsStr = (a: [number, number][]) => a.map((p) => f1(p[0]) + ',' + f1(p[1])).join(' ');
+export const shadeL = (h: number) => Math.max(38, 94 - h * 3.6);
+export const shade = (h: number) => 'hsl(0 0% ' + shadeL(h) + '%)';
+
+export function boardSVG(L: Layout, issues: Issue[], sim: SimResult, board: Board): { viewBox: string; body: string } {
+  const { w, h } = boardSize(board);
+  const bad = new Set<string>(),
+    badR = new Set<number>();
+  issues.forEach((i) => {
+    if (i.lvl === 'err') {
+      (i.keys || []).forEach((k) => bad.add(k));
+      (i.rails || []).forEach((r) => badR.add(r));
+    }
+  });
+  sim.balls.forEach((b) => {
+    if (!b.ok && b.at) bad.add(b.at);
+  });
+  let s = '',
+    g = '';
+  const PL = pillars(L);
+  for (let wr = 0; wr < board.rows; wr++)
+    for (let c = 0; c < board.cols; c++) {
+      const [q, r] = off2ax(c, wr),
+        k = key(q, r),
+        cell = L.cells.get(k),
+        pl = !cell && PL.get(k),
+        [x, y] = px(q, r);
+      if (pl) {
+        const tc = shadeL(pl.h) < 60 ? '#fff' : '#111';
+        s += '<polygon class="hx on" points="' + ptsStr(corners(x, y)) + '" style="fill:' + shade(pl.h) + ';stroke-dasharray:3 2"/><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y - 2) + '">Säule</text><text class="ht" style="fill:' + tc + '" x="' + f1(x) + '" y="' + f1(y + 9) + '">' + fmt(pl.h) + '</text>';
+        continue;
+      }
+      s += '<polygon class="hx' + (cell ? ' on' : '') + (bad.has(k) ? ' bad' : '') + '" points="' + ptsStr(corners(x, y)) + '"' + (cell ? ' style="fill:' + shade(cell.h) + '"' : '') + '/>';
+      if (!cell) s += '<text class="cl" x="' + f1(x) + '" y="' + f1(y + 3) + '">' + lab(q, r) + '</text>';
+      else {
+        const t = cell.el.type;
+        if (t === 'ziel' || t === 'trichter') g += '<circle cx="' + f1(x) + '" cy="' + f1(y) + '" r="15" fill="none" stroke="' + COL[t] + '" stroke-width="' + (t === 'ziel' ? 3 : 2) + '"/>';
+        (t === 'ziel' ? [] : t === 'trichter' ? [cell.el.rot] : ports(cell.el)).forEach((p) => {
+          const e = edge(cell, p, 0.92);
+          g += '<line class="port" style="stroke:' + COL[t] + '" x1="' + f1(x) + '" y1="' + f1(y) + '" x2="' + f1(e.x) + '" y2="' + f1(e.y) + '"/>';
+        });
+        g += '<circle class="ec" style="fill:' + COL[t] + ';stroke:#fff" cx="' + f1(x) + '" cy="' + f1(y) + '" r="9"/><text class="et" style="fill:#fff" x="' + f1(x) + '" y="' + f1(y + 4) + '">' + LET[t] + '</text>';
+        g += '<text class="ht" style="fill:' + (shadeL(cell.h) < 60 ? '#fff' : '#111') + '" x="' + f1(x) + '" y="' + f1(y - 28 * 0.55) + '">' + fmt(cell.h) + '</text>';
+      }
+    }
+  let rl = '';
+  L.rails.forEach((R, i) => {
+    const A = L.cells.get(R.a),
+      B = L.cells.get(R.b);
+    if (!A || !B) return;
+    const p = edge(A, R.sa),
+      q = edge(B, R.sb);
+    rl += '<line class="rail' + (badR.has(i) ? ' bad' : '') + '" x1="' + f1(p.x) + '" y1="' + f1(p.y) + '" x2="' + f1(q.x) + '" y2="' + f1(q.y) + '"/><text class="rl" x="' + f1((p.x + q.x) / 2) + '" y="' + f1((p.y + q.y) / 2 + 3) + '">' + GN[R.g][0].toUpperCase() + '</text>';
+  });
+  const eo = (L.ebenen || [])
+    .map((e) =>
+      ebCells(e)
+        .map(([q, r]) => {
+          const [x, y] = px(q, r);
+          return '<polygon points="' + ptsStr(corners(x, y)) + '" fill="rgba(100,160,255,.18)" stroke="rgba(60,120,200,.55)" pointer-events="none"/>';
+        })
+        .join(''),
+    )
+    .join('');
+  return { viewBox: '0 0 ' + w.toFixed(0) + ' ' + h.toFixed(0), body: s + eo + rl + g };
+}
+

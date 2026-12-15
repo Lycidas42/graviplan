@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#e4002b">
+<meta name="description" content="Kugelbahn-Planer: erzeugt aus deinem Teilebestand Bahnen, prüft und simuliert sie.">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<title>Graviplan · Testseite</title>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Graviplan</h1>
+    <p>Testseite für den Kern: erzeugt eine Bahn mit fester Nummer (Seed) und zeigt sie als Draufsicht. Die eigentliche Oberfläche folgt in Phase 3.</p>
+  </header>
+  <form id="f" class="ctl">
+    <label>Bahn Nr. <input type="number" id="seed" min="0" max="999999" value="42"></label>
+    <label>Bestand <select id="inv"><option value="starter">Starter-Set</option><option value="nico">Nicos Bestand</option></select></label>
+    <label>Elemente <input type="number" id="len" min="3" max="300" value="100"></label>
+    <label>Brett <select id="board"><option value="9x7">klein 9×7</option><option value="12x9">mittel 12×9</option><option value="15x11" selected>groß 15×11</option></select></label>
+    <label>Starthöhe <input type="number" id="lvl" min="1" max="10" value="6"></label>
+    <label>Starts <input type="number" id="ns" min="1" max="4" value="1"></label>
+    <label>Ebenen <input type="number" id="neb" min="0" max="4" value="1"></label>
+    <label>Durchgänge <input type="number" id="nb" min="1" max="6" value="1"></label>
+    <button class="pri" type="submit">Bahn erzeugen</button>
+    <button type="button" id="rnd">Zufällige Nummer</button>
+  </form>
+  <div id="verdict" class="verdict" role="status"></div>
+  <div class="board"><svg id="svg" role="img" aria-label="Bahn auf Hex-Raster, Draufsicht"></svg></div>
+  <p class="hint" id="info"></p>
+  <h2>Kugeln</h2>
+  <ul class="balls" id="balls"></ul>
+  <h2>Prüfung</h2>
+  <ul class="iss" id="iss"></ul>
+  <details><summary>Bahn als Text (Format v1)</summary><textarea id="json" rows="4" readonly></textarea></details>
+  <footer><p class="hint">Kompatibel mit GraviTrax, kein offizielles Produkt von Ravensburger. <span id="ver"></span></p></footer>
+</div>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

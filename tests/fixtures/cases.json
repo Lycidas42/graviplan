@@ -1,0 +1,190 @@
+{
+ "TICK": 0.015625,
+ "SEEDS": [
+  1,
+  42,
+  4711
+ ],
+ "CASES": [
+  {
+   "id": "starter",
+   "name": "Starter-Set",
+   "inv": {
+    "start": 1,
+    "start3": 0,
+    "kurve": 21,
+    "weiche": 2,
+    "kreuzung": 3,
+    "kanone": 1,
+    "trichter": 1,
+    "faenger": 1,
+    "ziel": 1,
+    "ebene": 2,
+    "kurz": 6,
+    "mittel": 6,
+    "lang": 6,
+    "gross": 40,
+    "klein": 12
+   },
+   "settings": {
+    "len": 100,
+    "board": "15x11",
+    "lvl": 6,
+    "nb": 1,
+    "ns": 1,
+    "neb": 1,
+    "gap": 1
+   }
+  },
+  {
+   "id": "start3",
+   "name": "Nur 3-fach-Start",
+   "inv": {
+    "start": 0,
+    "start3": 1,
+    "kurve": 21,
+    "weiche": 2,
+    "kreuzung": 3,
+    "kanone": 1,
+    "trichter": 1,
+    "faenger": 1,
+    "ziel": 1,
+    "ebene": 2,
+    "kurz": 6,
+    "mittel": 6,
+    "lang": 6,
+    "gross": 40,
+    "klein": 12
+   },
+   "settings": {
+    "len": 100,
+    "board": "15x11",
+    "lvl": 6,
+    "nb": 1,
+    "ns": 1,
+    "neb": 1,
+    "gap": 1
+   }
+  },
+  {
+   "id": "nico",
+   "name": "Nicos Bestand, 2 Ebenen",
+   "inv": {
+    "start": 0,
+    "start3": 1,
+    "kurve": 65,
+    "weiche": 1,
+    "kreuzung": 11,
+    "kanone": 3,
+    "trichter": 1,
+    "faenger": 1,
+    "ziel": 1,
+    "ebene": 2,
+    "kurz": 41,
+    "mittel": 30,
+    "lang": 14,
+    "gross": 95,
+    "klein": 32
+   },
+   "settings": {
+    "len": 100,
+    "board": "15x11",
+    "lvl": 6,
+    "nb": 1,
+    "ns": 1,
+    "neb": 2,
+    "gap": 1
+   }
+  },
+  {
+   "id": "multi",
+   "name": "Viele Starts",
+   "inv": {
+    "start": 3,
+    "start3": 0,
+    "kurve": 30,
+    "weiche": 2,
+    "kreuzung": 4,
+    "kanone": 1,
+    "trichter": 1,
+    "faenger": 1,
+    "ziel": 1,
+    "ebene": 2,
+    "kurz": 6,
+    "mittel": 6,
+    "lang": 6,
+    "gross": 80,
+    "klein": 20
+   },
+   "settings": {
+    "len": 100,
+    "board": "15x11",
+    "lvl": 6,
+    "nb": 1,
+    "ns": 3,
+    "neb": 1,
+    "gap": 1
+   }
+  },
+  {
+   "id": "fewcurves",
+   "name": "Zu wenig Teile",
+   "inv": {
+    "start": 1,
+    "start3": 0,
+    "kurve": 2,
+    "weiche": 2,
+    "kreuzung": 3,
+    "kanone": 1,
+    "trichter": 1,
+    "faenger": 1,
+    "ziel": 1,
+    "ebene": 2,
+    "kurz": 6,
+    "mittel": 6,
+    "lang": 6,
+    "gross": 40,
+    "klein": 12
+   },
+   "settings": {
+    "len": 100,
+    "board": "15x11",
+    "lvl": 6,
+    "nb": 1,
+    "ns": 1,
+    "neb": 1,
+    "gap": 1
+   }
+  },
+  {
+   "id": "nogoal",
+   "name": "Kein Ziel",
+   "inv": {
+    "start": 1,
+    "start3": 0,
+    "kurve": 21,
+    "weiche": 2,
+    "kreuzung": 3,
+    "kanone": 1,
+    "trichter": 1,
+    "faenger": 1,
+    "ziel": 0,
+    "ebene": 2,
+    "kurz": 6,
+    "mittel": 6,
+    "lang": 6,
+    "gross": 40,
+    "klein": 12
+   },
+   "settings": {
+    "len": 100,
+    "board": "15x11",
+    "lvl": 6,
+    "nb": 1,
+    "ns": 1,
+    "neb": 1,
+    "gap": 1
+   }
+  }
+ ]
+}
