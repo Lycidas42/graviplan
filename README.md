@@ -2,4 +2,33 @@
 
 Kugelbahn-Planer als PWA: schlägt aus dem eigenen Teilebestand Bahnen vor, prüft und simuliert sie und erzeugt eine grafische Bauanleitung. Kompatibel mit GraviTrax, kein offizielles Produkt von Ravensburger.
 
-`prototype/index.html` ist der ursprüngliche Prototyp (Stand 14.12.2026) und bleibt als Referenz unverändert.
+- App: https://lycidas42.github.io/graviplan/ (derzeit eine Testseite für den Kern)
+- Übergabe mit Regeln, Datenformaten und Phasenplan: [docs/uebergabe.md](docs/uebergabe.md)
+- Ursprünglicher Prototyp (Stand 14.12.2026, unverändert als Referenz): [prototype/index.html](prototype/index.html)
+
+## Aufbau
+
+| Pfad | Inhalt |
+| --- | --- |
+| `src/core/` | Kern ohne DOM: Raster (`board`), Regeln und Schwung (`rules`), Ebenen und Teileverbrauch (`model`), Prüfung (`check`), Simulation (`simulate`), Generator (`generator`), Ablauf „Neue Bahn“ mit Diagnose (`plan`), Bahn-JSON v1 (`serialize`) |
+| `src/render/` | Draufsicht als SVG-Text |
+| `src/main.ts`, `index.html` | Testseite |
+| `tests/` | Vitest: Gleichheit mit dem Prototyp, Testfälle der Übergabe, Regeltests |
+| `tools/` | `prototype-fixtures.mjs` (Vergleichswerte aus dem Prototyp), `icons.mjs` (PWA-Icons) |
+
+## Entwickeln
+
+```sh
+npm ci
+npm run dev        # http://localhost:5173/graviplan/
+npm test           # Vitest
+npm run build      # Typprüfung + Build nach dist/
+```
+
+Push auf `main` baut, testet und veröffentlicht per GitHub Action auf GitHub Pages.
+
+## Gleichheit mit dem Prototyp
+
+Der Generator begrenzt seine Suche über die Zeit (`performance.now()`). Damit Tests reproduzierbar sind, nimmt der Kern eine austauschbare Uhr (`planTrack(..., { now })`). Die Tests nutzen eine Zähluhr, die je Aufruf um 1/64 ms vorrückt.
+
+`npm run fixtures` lädt den unveränderten Prototyp in Chromium, setzt `Math.random` auf den Seed und `performance.now` auf dieselbe Zähluhr und speichert Bahn, Prüfmeldungen und Urteil je Testfall in `tests/fixtures/prototype.json`. `tests/prototype-parity.test.ts` verlangt, dass der Kern exakt dasselbe liefert. Braucht Playwright mit Chromium (`npm i -D playwright && npx playwright install chromium`).
