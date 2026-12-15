@@ -6,3 +6,21 @@ export const ptsStr = (a: [number, number][]) => a.map((p) => f1(p[0]) + ',' + f
 export const shadeL = (h: number) => Math.max(38, 94 - h * 3.6);
 export const shade = (h: number) => 'hsl(0 0% ' + shadeL(h) + '%)';
 export const esc = (s: unknown) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+/**
+ * Umrisse der GraviTrax-Bodenplatten (nach Nicos Foto): eine Platte ist 5 Felder breit und 6 Reihen hoch,
+ * von unten abwechselnd 5 ganze und 4 ganze Felder (die 4er-Reihen haben an beiden Enden halbe Felder,
+ * die mit der Nachbarplatte ein ganzes ergeben). Platten liegen ab der linken unteren Ecke des Bretts;
+ * am oberen und rechten Rand werden sie auf das Brett beschnitten. Liefert Rechtecke [x0, y0, x1, y1] in Pixeln.
+ */
+export function plateRects(board: { cols: number; rows: number }, px: (q: number, r: number) => [number, number], S: number, off2ax: (c: number, r: number) => [number, number]) {
+  const w = S * Math.sqrt(3),
+    xl = px(...off2ax(0, 0))[0] - w / 2,
+    xr = xl + board.cols * w,
+    yt = px(...off2ax(0, 0))[1] - 0.75 * S,
+    yb = px(...off2ax(0, board.rows - 1))[1] + 0.75 * S,
+    R: [number, number, number, number][] = [];
+  for (let y1 = yb; y1 > yt + 1; y1 -= 9 * S)
+    for (let x0 = xl; x0 < xr - 1; x0 += 5 * w) R.push([x0, Math.max(yt, y1 - 9 * S), Math.min(xr, x0 + 5 * w), y1]);
+  return R;
+}

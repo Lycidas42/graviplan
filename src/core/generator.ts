@@ -538,7 +538,10 @@ function dfsBuild(R: R, env: GenEnv, inv: Inventory, target: number, H: number, 
         const nb = [[0, 0], ...DIRS][ri(0, 6)];
         q = near.q + nb[0];
         r = near.r + nb[1];
-        He = Math.max(2, 2 * Math.floor(near.h / 4) + 2 * ri(-1, 0));
+        const dz = 2 * ri(-1, 0);
+        // Mit Türmen als Säulen (mind. 3 frei) liegt die erste Ebene hoch: ab 7 Ebenen, knapp unter dem Start.
+        // Ohne Türme wie im Prototyp: etwa auf halber Starthöhe.
+        He = (S0.inv.turm || 0) >= 3 && H >= TURM_H + 2 ? Math.max(TURM_H, H - 2 + dz) : Math.max(2, 2 * Math.floor(near.h / 4) + dz);
       } else {
         [q, r] = off2ax(ri(2, B.cols - 3), ri(2, B.rows - 3));
         He = Math.max(2, H - 2 * ri(1, 3));
@@ -626,10 +629,13 @@ export function generate(env: GenEnv, seed: number, target: number, lvl: number,
         }).length,
         stones = Object.entries(usage(L, inv)).reduce((a, [k, v]) => a + (k === 'gross' || k === 'klein' ? v : 0), 0);
       const sc = L.ns * 1000 - sim.meets.length * 300 - (sim.balls.length - okb) * 500 - Math.abs(target - L.n) * 10 + H * 0.5 + shared * 150 + onE * 6 - stones * 0.5;
+      // Starthöhe einhalten (Nico, 2026-12-15): über 6 Ebenen kostet jede halbe Ebene unter der Starthöhe deutlich Punkte,
+      // damit die Bahn nur bei Teilemangel niedriger startet. Bis 6 Ebenen wie im Prototyp.
+      const keepH = lvl > 6 ? (lvl * 2 - H) * 40 : 0;
       L.H = H;
       L.good = L.ns === want && !sim.meets.length && okb === sim.balls.length;
-      if (sc > bs) {
-        bs = sc;
+      if (sc - keepH > bs) {
+        bs = sc - keepH;
         best = L;
       }
       if (env.onProgress) env.onProgress({ H, tries: ++tries, bestN: (best as Layout).n, good: !!(best as Layout).good, target });

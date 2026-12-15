@@ -169,6 +169,7 @@ function renderBuild() {
     $('stepsel').dataset.o = '';
     $('steps').innerHTML = '';
     $('use').innerHTML = '';
+    $('bvuse').innerHTML = '';
     return;
   }
   const st = STEPS[SI],
@@ -216,7 +217,9 @@ function renderBuild() {
     .join('');
   $('steps').innerHTML = '<div><h3>1 · Türme</h3><ol>' + towers + '</ol></div><div><h3>2 · Elemente</h3><ol>' + els + '</ol></div><div><h3>3 · Schienen</h3><ol>' + (rs || '<li>Keine Schienen</li>') + '</ol></div>';
   const u = usage(LAY, INV);
-  $('use').innerHTML = '<thead><tr><th>Teil</th><th>Gebraucht</th><th>Vorhanden</th></tr></thead><tbody>' + (Object.keys(LABEL) as PartKey[]).filter((k) => u[k]).map((k) => '<tr><td>' + LABEL[k] + '</td><td class="n' + (u[k] > (INV[k] || 0) ? ' over' : '') + '">' + u[k] + '</td><td class="n">' + (INV[k] || 0) + '</td></tr>').join('') + '</tbody>';
+  const useTab = '<thead><tr><th>Teil</th><th>Gebraucht</th><th>Vorhanden</th></tr></thead><tbody>' + (Object.keys(LABEL) as PartKey[]).filter((k) => u[k]).map((k) => '<tr><td>' + LABEL[k] + '</td><td class="n' + (u[k] > (INV[k] || 0) ? ' over' : '') + '">' + u[k] + '</td><td class="n">' + (INV[k] || 0) + '</td></tr>').join('') + '</tbody>';
+  $('use').innerHTML = useTab;
+  $('bvuse').innerHTML = useTab;
 }
 
 /* ---------- Bestand ---------- */
