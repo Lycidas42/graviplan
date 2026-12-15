@@ -538,7 +538,10 @@ function dfsBuild(R: R, env: GenEnv, inv: Inventory, target: number, H: number, 
         const nb = [[0, 0], ...DIRS][ri(0, 6)];
         q = near.q + nb[0];
         r = near.r + nb[1];
-        He = Math.max(2, 2 * Math.floor(near.h / 4) + 2 * ri(-1, 0));
+        const dz = 2 * ri(-1, 0);
+        // Mit Türmen als Säulen (mind. 3 frei) liegt die erste Ebene hoch: ab 7 Ebenen, knapp unter dem Start.
+        // Ohne Türme wie im Prototyp: etwa auf halber Starthöhe.
+        He = (S0.inv.turm || 0) >= 3 && H >= TURM_H + 2 ? Math.max(TURM_H, H - 2 + dz) : Math.max(2, 2 * Math.floor(near.h / 4) + dz);
       } else {
         [q, r] = off2ax(ri(2, B.cols - 3), ri(2, B.rows - 3));
         He = Math.max(2, H - 2 * ri(1, 3));
