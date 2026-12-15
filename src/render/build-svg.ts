@@ -72,7 +72,12 @@ export function isoSVG(L: Layout, st: BuildStep, rot: number, board: Board, inv:
     for (let c = 0; c < board.cols; c++) {
       const [q, r] = off2ax(c, w),
         [x, y] = px(q, r);
-      if (!L.cells.has(key(q, r)) || HID.has(key(q, r))) s += '<polygon class="iso-pl" points="' + ptsStr(corners(x, y).map((p) => P(p[0], p[1], 0))) + '"/>';
+      // ganzes Brett mit Feldnamen, damit 3D und Draufsicht denselben Ausschnitt zeigen
+      pts.push(P(x, y, 0));
+      if (!L.cells.has(key(q, r)) || HID.has(key(q, r))) {
+        const lp = P(x, y, 0);
+        s += '<polygon class="iso-pl" points="' + ptsStr(corners(x, y).map((p) => P(p[0], p[1], 0))) + '"/><text class="iso-cl" x="' + f1(lp[0]) + '" y="' + f1(lp[1] + 3) + '">' + lab(q, r) + '</text>';
+      }
     }
   const PL = pillars(L),
     EB = L.ebenen || [],
@@ -260,11 +265,12 @@ export function topSVG(L: Layout, st: BuildStep, board: Board, inv: Inventory = 
     g = '';
   const xs: number[] = [],
     ys: number[] = [];
-  items.forEach((c) => {
-    const [x, y] = px(c.q, c.r);
-    xs.push(x);
-    ys.push(y);
-  });
+  for (let w = 0; w < board.rows; w++)
+    for (let c = 0; c < board.cols; c++) {
+      const [x, y] = px(...off2ax(c, w));
+      xs.push(x);
+      ys.push(y);
+    }
   const x0 = Math.min(...xs) - S * 1.3,
     x1 = Math.max(...xs) + S * 1.3,
     y0 = Math.min(...ys) - S * 1.3,
